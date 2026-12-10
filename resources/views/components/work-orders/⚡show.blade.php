@@ -1,0 +1,389 @@
+<?php
+
+use App\Models\Budget;
+use App\Models\WorkOrder;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Title;
+use Livewire\Attributes\Validate;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+
+new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
+{
+    use WithFileUploads;
+
+    public WorkOrder $workOrder;
+
+    // Upload Gambar / Lampiran
+    #[Validate('required|image|max:4096')]
+    public $designFile;
+
+    #[Validate('nullable|string|max:150')]
+    public string $caption = '';
+
+    // Update Status & Catatan Progres
+    public string $newStatus = '';
+
+    #[Validate('nullable|string|max:500')]
+    public string $logNote = '';
+
+    public function mount(WorkOrder $workOrder): void
+    {
+        $this->workOrder = $workOrder->load(['peminta', 'pic', 'user', 'attachments.user', 'logs.user']);
+        $this->newStatus = $workOrder->status;
+    }
+
+    public function uploadDesign(): void
+    {
+        $this->validateOnly('designFile');
+        $this->validateOnly('caption');
+
+        $path = $this->designFile->store('designs', 'public');
+
+        $this->workOrder->attachments()->create([
+            'user_id' => Auth::id(),
+            'file_name' => $this->designFile->getClientOriginalName(),
+            'file_path' => $path,
+            'caption' => $this->caption ?: null,
+        ]);
+
+        $this->workOrder->logs()->create([
+            'user_id' => Auth::id(),
+            'action' => 'Mengunggah lampiran / referensi',
+            'note' => $this->caption ?: $this->designFile->getClientOriginalName(),
+        ]);
+
+        $this->reset(['designFile', 'caption']);
+        $this->workOrder->load(['attachments.user', 'logs.user']);
+        session()->flash('success', 'Lampiran berhasil diunggah.');
+    }
+
+    public function deleteAttachment(int $id): void
+    {
+        $attachment = $this->workOrder->attachments()->findOrFail($id);
+        Storage::disk('public')->delete($attachment->file_path);
+        $attachment->delete();
+
+        $this->workOrder->load('attachments.user');
+        session()->flash('success', 'Lampiran dihapus.');
+    }
+
+    public function updateProgress(): void
+    {
+        $this->validateOnly('logNote');
+
+        $oldLabel = $this->workOrder->statusLabel();
+        $statusChanged = $this->newStatus !== $this->workOrder->status;
+
+        if (! $statusChanged && blank($this->logNote)) {
+            return;
+        }
+
+        if ($statusChanged) {
+            $this->workOrder->update(['status' => $this->newStatus]);
+        }
+
+        $newLabel = $this->workOrder->fresh()->statusLabel();
+        $actionText = $statusChanged
+            ? "Status diubah: {$oldLabel} → {$newLabel}"
+            : 'Menambahkan catatan progres';
+
+        $this->workOrder->logs()->create([
+            'user_id' => Auth::id(),
+            'action' => $actionText,
+            'note' => $this->logNote ?: null,
+        ]);
+
+        $this->reset('logNote');
+        $this->workOrder->load(['peminta', 'pic', 'logs.user']);
+        session()->flash('success', 'Progres catatan berhasil diperbarui.');
+    }
+
+    public function with(): array
+    {
+        $relatedBudgets = class_exists(Budget::class)
+            ? Budget::with(['peminta', 'items'])
+                ->where('work_order_id', $this->workOrder->id)
+                ->latest()
+                ->get()
+            : collect();
+
+        return [
+            'relatedBudgets' => $relatedBudgets,
+        ];
+    }
+};
+?>
+
+<div class="p-6 sm:p-8 lg:p-10 max-w-6xl mx-auto space-y-6">
+    <!-- Breadcrumb & Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-6">
+        <div>
+            <div class="flex items-center gap-2 text-xs text-stone-500 mb-2">
+                <a href="{{ route('work-orders.index') }}" wire:navigate class="hover:text-stone-900 underline underline-offset-4">
+                    &larr; Kembali ke Daftar
+                </a>
+                <span>/</span>
+                <span class="font-mono font-semibold text-stone-800">{{ $workOrder->ticket_code }}</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+                <h1 class="text-2xl font-bold tracking-tight text-stone-900">
+                    {{ $workOrder->product_name }}
+                </h1>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border {{ $workOrder->statusBadgeClass() }}">
+                    {{ $workOrder->statusLabel() }}
+                </span>
+            </div>
+            <p class="text-xs text-stone-500 mt-1.5">
+                Dicatat oleh <strong class="text-stone-700">{{ $workOrder->user?->name ?? 'Sistem' }}</strong>
+                @if ($workOrder->created_at)
+                    &middot; {{ $workOrder->created_at->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y, H:i') }} WIB
+                @endif
+            </p>
+        </div>
+
+        <a
+            href="{{ route('work-orders.index') }}"
+            wire:navigate
+            class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-semibold inline-flex items-center gap-2 transition self-start sm:self-auto"
+        >
+            <span>Lihat Semua Catatan</span>
+        </a>
+    </div>
+
+    <!-- Banner Notifikasi -->
+    @if (session('success'))
+        <div
+            wire:key="flash-{{ md5(session('success') . microtime()) }}"
+            x-data="{ show: true }"
+            x-init="setTimeout(() => show = false, 3500)"
+            x-show="show"
+            x-transition
+            class="rounded-xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-sm"
+        >
+            <div class="flex items-center gap-2.5">
+                <span class="text-[#9EE2C4] font-bold">&#10003;</span>
+                <span>{{ session('success') }}</span>
+            </div>
+            <button
+                type="button"
+                @click="show = false"
+                class="text-[#C89B54] hover:text-[#e0b670] font-bold uppercase tracking-wider text-[11px] px-2.5 py-1 rounded-lg hover:bg-white/10 transition cursor-pointer shrink-0"
+            >
+                OK
+            </button>
+        </div>
+    @endif
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Kolom Kiri (7 Kolom) -->
+        <div class="lg:col-span-7 space-y-6">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4">
+                <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
+                    Detail Catatan Pekerjaan
+                </h2>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-y border-stone-100 py-4 text-sm">
+                    <div>
+                        <span class="text-xs text-stone-400 block">Peminta (Karyawan)</span>
+                        @if ($workOrder->peminta)
+                            <span class="font-semibold text-stone-800 mt-0.5 block">
+                                {{ $workOrder->peminta->name }}
+                                <span class="font-mono text-xs text-stone-500">({{ $workOrder->peminta->inisial }})</span>
+                            </span>
+                        @else
+                            <span class="font-semibold text-stone-800 mt-0.5 block">{{ $workOrder->client_name ?: '—' }}</span>
+                        @endif
+                    </div>
+
+                    <div>
+                        <span class="text-xs text-stone-400 block">Penanggung Jawab</span>
+                        @if ($workOrder->pic)
+                            <span class="font-semibold text-stone-800 mt-0.5 block">
+                                {{ $workOrder->pic->name }}
+                                <span class="font-mono text-xs text-stone-500">({{ $workOrder->pic->inisial }})</span>
+                            </span>
+                        @else
+                            <span class="text-sm italic text-stone-400 mt-0.5 block">Belum ditentukan</span>
+                        @endif
+                    </div>
+                </div>
+
+                <div>
+                    <span class="text-xs text-stone-400 block mb-1">Keterangan Pekerjaan</span>
+                    <p class="text-sm text-stone-700 whitespace-pre-line leading-relaxed">
+                        {{ $workOrder->notes ?: 'Tidak ada keterangan tambahan.' }}
+                    </p>
+                </div>
+            </div>
+
+            <!-- Kartu Lampiran Gambar -->
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-5">
+                <div>
+                    <h2 class="text-sm font-semibold text-stone-900">Lampiran &amp; Referensi</h2>
+                    <p class="text-xs text-stone-500">Unggah gambar pendukung atau catatan visual (JPG/PNG, maks 4MB)</p>
+                </div>
+
+                <form wire:submit="uploadDesign" class="bg-stone-50 border border-stone-200/80 rounded-xl p-4 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <input type="file" wire:model="designFile" accept="image/*" class="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#172620] file:text-white hover:file:bg-[#21362D] cursor-pointer">
+                            @error('designFile') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <input type="text" wire:model="caption" placeholder="Keterangan gambar (opsional)" class="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white text-xs outline-none focus:border-[#172620]">
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span wire:loading wire:target="designFile" class="text-xs text-amber-700 font-medium">Mengunggah pratinjau...</span>
+                        <button type="submit" wire:loading.attr="disabled" class="ml-auto h-9 px-4 rounded-lg bg-[#172620] hover:bg-[#21362D] text-white text-xs font-semibold cursor-pointer">
+                            Simpan Lampiran
+                        </button>
+                    </div>
+                </form>
+
+                @if ($workOrder->attachments->isNotEmpty())
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                        @foreach ($workOrder->attachments as $file)
+                            <div wire:key="attachment-{{ $file->id }}" class="group border border-stone-200 rounded-xl overflow-hidden bg-stone-50">
+                                <a href="{{ Storage::url($file->file_path) }}" target="_blank" class="block aspect-video bg-stone-200 overflow-hidden">
+                                    <img src="{{ Storage::url($file->file_path) }}" alt="{{ $file->file_name }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                </a>
+                                <div class="p-3 flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-semibold text-stone-800 truncate">{{ $file->caption ?: $file->file_name }}</p>
+                                        <p class="text-[11px] text-stone-400 mt-0.5">{{ $file->user?->name ?? 'Tim' }} &middot; {{ $file->created_at?->timezone('Asia/Jakarta')->diffForHumans() }}</p>
+                                    </div>
+                                    <button type="button" wire:click="deleteAttachment({{ $file->id }})" wire:confirm="Hapus gambar ini?" class="text-xs text-red-600 hover:underline shrink-0 cursor-pointer">
+                                        Hapus
+                                    </button>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs text-stone-400 text-center py-6 border border-dashed border-stone-200 rounded-xl">
+                        Belum ada lampiran gambar yang diunggah.
+                    </p>
+                @endif
+            </div>
+        </div>
+
+        <!-- Kolom Kanan (5 Kolom): Update Progres, Anggaran Terkait & Log Riwayat -->
+        <div class="lg:col-span-5 space-y-6">
+            <!-- Kartu Update Status & Catatan -->
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4">
+                <h2 class="text-sm font-semibold text-stone-900">Perbarui Status &amp; Catatan</h2>
+
+                <form wire:submit="updateProgress" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-stone-700 mb-1">Status Pekerjaan</label>
+                        <select wire:model="newStatus" class="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620]">
+                            <option value="draft">Belum Diambil</option>
+                            <option value="prototyping">Sedang Dikerjakan</option>
+                            <option value="approval">Menunggu Review</option>
+                            <option value="completed">Selesai</option>
+                            <option value="cancelled">Dibatalkan</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-stone-700 mb-1">Catatan Progres</label>
+                        <textarea wire:model="logNote" rows="3" placeholder="Tulis perkembangan terbaru atau catatan hasil..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620]"></textarea>
+                    </div>
+
+                    <button type="submit" class="w-full h-10 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-semibold cursor-pointer">
+                        Catat Progres
+                    </button>
+                </form>
+            </div>
+
+            <!-- Info Anggaran & Belanja Terkait (Dengan Rincian + Tanggal & Jam Dipakai) -->
+            @if (Route::has('budgets.index'))
+                <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
+                            Anggaran &amp; Belanja Terkait
+                        </h2>
+                        <a href="{{ route('budgets.index') }}" wire:navigate class="text-xs font-bold text-[#172620] hover:underline">
+                            Kelola di Anggaran &rarr;
+                        </a>
+                    </div>
+
+                    @if ($relatedBudgets->isNotEmpty())
+                        <div class="space-y-2.5">
+                            @foreach ($relatedBudgets as $b)
+                                <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2 text-xs">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <span class="font-mono text-[10px] font-bold text-[#9A6F26] block">{{ $b->code }}</span>
+                                            <p class="font-bold text-stone-900 truncate">{{ $b->title }}</p>
+                                            <p class="text-[11px] text-stone-500 mt-0.5">
+                                                Peminta: <strong class="text-stone-700">{{ $b->peminta?->name ?? '—' }}</strong>
+                                                &middot;
+                                                <span class="font-mono">{{ $b->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
+                                            </p>
+                                        </div>
+                                        <span class="font-mono font-extrabold text-stone-900 shrink-0">
+                                            Rp {{ number_format($b->totalUsed(), 0, ',', '.') }}
+                                        </span>
+                                    </div>
+
+                                    @if ($b->items->isNotEmpty())
+                                        <div class="pt-2 border-t border-stone-200/70 space-y-1">
+                                            @foreach ($b->items as $item)
+                                                <div class="flex items-center justify-between gap-2 text-[11px] text-stone-600">
+                                                    <div class="min-w-0">
+                                                        <span class="truncate block">&bull; {{ $item->item_name }}</span>
+                                                        <span class="font-mono text-[10px] text-stone-400">
+                                                            Dipakai: {{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
+                                                        </span>
+                                                    </div>
+                                                    <span class="font-mono font-semibold text-stone-700 shrink-0">
+                                                        Rp {{ number_format($item->amount, 0, ',', '.') }}
+                                                    </span>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-xs text-stone-400">
+                            Belum ada pengajuan anggaran atau pembelian langsung yang ditautkan ke tugas ini.
+                        </p>
+                    @endif
+                </div>
+            @endif
+
+            <!-- Timeline Riwayat -->
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4">
+                <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
+                    Riwayat Aktivitas ({{ $workOrder->logs->count() }})
+                </h2>
+
+                <div class="space-y-4 border-l-2 border-stone-200 ml-2 pl-4">
+                    @forelse ($workOrder->logs as $log)
+                        <div wire:key="log-{{ $log->id }}" class="relative">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#C89B54] ring-4 ring-white absolute -left-[21px] top-1"></span>
+                            <p class="text-xs font-semibold text-stone-900">{{ $log->action }}</p>
+                            @if ($log->note)
+                                <p class="text-xs text-stone-600 mt-1 bg-stone-50 p-2.5 rounded-lg border border-stone-100">
+                                    {{ $log->note }}
+                                </p>
+                            @endif
+                            <p class="text-[11px] text-stone-400 mt-1">
+                                {{ $log->user?->name ?? 'Tim' }} &middot; {{ $log->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
+                            </p>
+                        </div>
+                    @empty
+                        <p class="text-xs text-stone-400">Belum ada riwayat perubahan.</p>
+                    @endforelse
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

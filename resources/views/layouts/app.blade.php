@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+
+    <title>{{ $title ?? 'R&D & Catatan — E-ONE 1Souvenir' }}</title>
+
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @livewireStyles
+</head>
+<body
+    x-data="{
+        sidebarOpen: false,
+        sidebarCollapsed: JSON.parse(localStorage.getItem('eone_sidebar_collapsed') ?? 'false'),
+        toggleCollapse() {
+            this.sidebarCollapsed = !this.sidebarCollapsed;
+            localStorage.setItem('eone_sidebar_collapsed', JSON.stringify(this.sidebarCollapsed));
+            this.$nextTick(() => window.dispatchEvent(new Event('sidebar-resized')));
+        }
+    }"
+    class="min-h-screen bg-[#F5F5F3] text-stone-900 antialiased selection:bg-[#172620] selection:text-white"
+>
+    <!-- Backdrop Mobile Sidebar -->
+    <div
+        x-show="sidebarOpen"
+        x-transition.opacity
+        @click="sidebarOpen = false"
+        class="fixed inset-0 z-40 bg-stone-950/40 backdrop-blur-xs lg:hidden"
+    ></div>
+
+    <div class="flex min-h-screen">
+        <!-- SIDEBAR -->
+        @persist('sidebar')
+        @php
+            $authUser = auth()->user();
+            $isAdmin = ($authUser?->role ?? null) === 'admin'
+                || ($authUser && method_exists($authUser, 'isAdmin') && $authUser->isAdmin());
+        @endphp
+        <aside
+            :class="[
+                sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+                sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
+            ]"
+            class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white border-r border-stone-200/90 flex flex-col justify-between transition-all duration-300"
+        >
+            <div>
+                <!-- Brand Header -->
+                <div class="h-16 px-4 flex items-center justify-between border-b border-stone-100">
+                    <a href="{{ url('/') }}" wire:navigate class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-[#13201B] text-[#E5C185] font-mono text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
+                            E1
+                        </div>
+                        <div x-show="!sidebarCollapsed" class="min-w-0">
+                            <p class="text-xs font-extrabold tracking-tight text-stone-900 truncate">R&amp;D &amp; CATATAN</p>
+                            <p class="text-[10px] font-mono uppercase tracking-widest text-stone-400 truncate">1SOUVENIR</p>
+                        </div>
+                    </a>
+
+                    <button
+                        type="button"
+                        @click="toggleCollapse()"
+                        class="hidden lg:flex w-7 h-7 rounded-lg bg-stone-50 hover:bg-stone-100 border border-stone-200/80 text-stone-500 hover:text-stone-900 items-center justify-center transition cursor-pointer"
+                        title="Ciutkan / Lebarkan Sidebar"
+                    >
+                        <svg class="w-3.5 h-3.5 transition-transform duration-300" :class="sidebarCollapsed ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Navigasi -->
+                <nav
+                    x-data="{
+                        currentPath: window.location.pathname,
+                        pillTop: 0,
+                        pillHeight: 0,
+                        pillReady: false,
+                        isActive(path) {
+                            if (path === '/') return this.currentPath === '/';
+                            return this.currentPath === path || this.currentPath.startsWith(path + '/');
+                        },
+                        movePill() {
+                            this.currentPath = window.location.pathname;
+                            this.$nextTick(() => {
+                                const container = this.$refs.navContainer;
+                                if (!container) return;
+                                const links = container.querySelectorAll('[data-nav-path]');
+                                let activeEl = null;
+                                links.forEach(el => {
+                                    if (this.isActive(el.dataset.navPath)) {
+                                        activeEl = el;
+                                    }
+                                });
+                                if (activeEl) {
+                                    const containerRect = container.getBoundingClientRect();
+                                    const elRect = activeEl.getBoundingClientRect();
+                                    this.pillTop = elRect.top - containerRect.top + container.scrollTop;
+                                    this.pillHeight = elRect.height;
+                                    this.pillReady = true;
+                                } else {
+                                    this.pillReady = false;
+                                }
+                            });
+                        }
+                    }"
+                    x-init="
+                        movePill();
+                        document.addEventListener('livewire:navigated', () => movePill());
+                        window.addEventListener('popstate', () => movePill());
+                        window.addEventListener('sidebar-resized', () => setTimeout(() => movePill(), 310));
+                    "
+                    x-ref="navContainer"
+                    class="relative p-3 space-y-5 overflow-y-auto max-h-[calc(100vh-8.5rem)]"
+                >
+                    <div
+                        x-show="pillReady"
+                        :style="`top: ${pillTop}px; height: ${pillHeight}px;`"
+                        class="liquid-glass-nav-pill absolute left-3 right-3 rounded-xl pointer-events-none z-0"
+                    ></div>
+
+                    <!-- WORKSPACE -->
+                    <div class="space-y-1">
+                        <p x-show="!sidebarCollapsed" class="px-3 text-[10px] font-mono font-bold uppercase tracking-widest text-stone-400 mb-1.5">Workspace</p>
+                        @php $dashUrl = parse_url(Route::has('dashboard') ? route('dashboard') : url('/dashboard'), PHP_URL_PATH); @endphp
+                        <a href="{{ $dashUrl }}" data-nav-path="{{ $dashUrl }}" @click="sidebarOpen = false" wire:navigate
+                           :class="isActive('{{ $dashUrl }}') ? '!text-white' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'"
+                           class="relative z-10 flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-colors duration-200">
+                            <svg class="w-4 h-4 shrink-0" :class="isActive('{{ $dashUrl }}') ? '!text-[#9EE2C4]' : ''" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">Ringkasan</span>
+                        </a>
+                    </div>
+
+                    <!-- STUDIO -->
+                    <div class="space-y-1">
+                        <p x-show="!sidebarCollapsed" class="px-3 text-[10px] font-mono font-bold uppercase tracking-widest text-stone-400 mb-1.5">Studio</p>
+
+                        @php $woUrl = parse_url(Route::has('work-orders.index') ? route('work-orders.index') : url('/work-orders'), PHP_URL_PATH); @endphp
+                        <a href="{{ $woUrl }}" data-nav-path="{{ $woUrl }}" @click="sidebarOpen = false" wire:navigate
+                           :class="isActive('{{ $woUrl }}') ? '!text-white' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'"
+                           class="relative z-10 flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-colors duration-200">
+                            <svg class="w-4 h-4 shrink-0" :class="isActive('{{ $woUrl }}') ? '!text-[#9EE2C4]' : ''" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">Pekerjaan R&amp;D</span>
+                        </a>
+
+                        @php $budgetsUrl = parse_url(Route::has('budgets.index') ? route('budgets.index') : url('/budgets'), PHP_URL_PATH); @endphp
+                        <a href="{{ $budgetsUrl }}" data-nav-path="{{ $budgetsUrl }}" @click="sidebarOpen = false" wire:navigate
+                           :class="isActive('{{ $budgetsUrl }}') ? '!text-white' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'"
+                           class="relative z-10 flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-colors duration-200">
+                            <svg class="w-4 h-4 shrink-0" :class="isActive('{{ $budgetsUrl }}') ? '!text-[#9EE2C4]' : ''" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">Anggaran &amp; Belanja</span>
+                        </a>
+                    </div>
+
+                    <!-- ADMINISTRASI (Hanya tampil untuk Administrator) -->
+                    @if ($isAdmin)
+                        <div class="space-y-1">
+                            <p x-show="!sidebarCollapsed" class="px-3 text-[10px] font-mono font-bold uppercase tracking-widest text-stone-400 mb-1.5">Administrasi</p>
+
+                            @php $usersUrl = parse_url(Route::has('users.index') ? route('users.index') : url('/users'), PHP_URL_PATH); @endphp
+                            <a href="{{ $usersUrl }}" data-nav-path="{{ $usersUrl }}" @click="sidebarOpen = false" wire:navigate
+                               :class="isActive('{{ $usersUrl }}') ? '!text-white' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'"
+                               class="relative z-10 flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-colors duration-200">
+                                <svg class="w-4 h-4 shrink-0" :class="isActive('{{ $usersUrl }}') ? '!text-[#9EE2C4]' : ''" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                                </svg>
+                                <span x-show="!sidebarCollapsed" class="truncate">Tim &amp; Akses</span>
+                            </a>
+                        </div>
+                    @endif
+                </nav>
+            </div>
+
+            <!-- Profil User Bawah Sidebar -->
+            @auth
+                @php
+                    $roleDisplay = match ($authUser->role ?? null) {
+                        'admin' => 'Administrator',
+                        'rnd' => 'Tim R&D',
+                        'qc' => 'Quality Control (QC)',
+                        'staff' => 'Staff / Produksi',
+                        default => ucfirst($authUser->role ?? 'User'),
+                    };
+                @endphp
+                <div class="p-3 border-t border-stone-100">
+                    <div class="flex items-center gap-2.5 p-2 rounded-xl bg-stone-50 border border-stone-200/70">
+                        <div class="w-8 h-8 rounded-full bg-[#172620] text-[#E5C185] text-xs font-extrabold flex items-center justify-center shrink-0">
+                            {{ strtoupper(substr($authUser->name ?? 'U', 0, 1)) }}
+                        </div>
+                        <div x-show="!sidebarCollapsed" class="min-w-0">
+                            <p class="text-xs font-extrabold text-stone-900 truncate">{{ $authUser->name }}</p>
+                            <p class="text-[10px] text-stone-500 truncate">{{ $roleDisplay }}</p>
+                        </div>
+                    </div>
+                </div>
+            @endauth
+        </aside>
+        @endpersist
+
+        <!-- KONTEN KANAN -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <!-- TOPBAR -->
+            <header class="bg-white/90 backdrop-blur-md border-b border-stone-200/80 sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-2.5">
+                    <button
+                        type="button"
+                        @click="sidebarOpen = true"
+                        class="lg:hidden w-9 h-9 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-center text-stone-700 cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                        </svg>
+                    </button>
+
+                    <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200/80 text-xs font-semibold text-stone-700">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#C89B54]"></span>
+                        <span>{{ now()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y') }}</span>
+                    </div>
+
+                    <div
+                        x-data="{
+                            time: '',
+                            updateClock() {
+                                const now = new Date();
+                                this.time = now.toLocaleTimeString('id-ID', {
+                                    timeZone: 'Asia/Jakarta',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    second: '2-digit'
+                                }).replaceAll('.', ':') + ' WIB';
+                            }
+                        }"
+                        x-init="updateClock(); setInterval(() => updateClock(), 1000)"
+                        class="px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200/80 font-mono text-xs font-bold text-stone-800"
+                    >
+                        <span x-text="time">{{ now()->timezone('Asia/Jakarta')->format('H:i:s') }} WIB</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 sm:gap-3">
+                    @auth
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button
+                                type="submit"
+                                class="h-9 px-3.5 rounded-xl bg-white hover:bg-red-50 border border-stone-200 hover:border-red-200 text-xs font-bold text-red-600 flex items-center gap-1.5 transition cursor-pointer"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
+                                </svg>
+                                <span>Logout</span>
+                            </button>
+                        </form>
+                    @endauth
+                </div>
+            </header>
+
+            <!-- MAIN CONTENT -->
+            <main class="flex-1 bg-[#F5F5F3]">
+                {{ $slot }}
+            </main>
+        </div>
+    </div>
+
+    @livewireScripts
+</body>
+</html>

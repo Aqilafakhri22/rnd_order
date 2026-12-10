@@ -1,0 +1,826 @@
+<?php
+
+use App\Models\Budget;
+use App\Models\Karyawan;
+use App\Models\WorkOrder;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Component
+{
+    use WithPagination;
+
+    public string $activeTab = 'all';
+    public string $search = '';
+
+    // Form Modal
+    public bool $showModal = false;
+    public ?int $editingId = null;
+
+    public string $type = 'anggaran';
+    public string $title = '';
+    public ?int $peminta_id = null;
+    public ?int $work_order_id = null;
+    public $limit_amount = '';
+    public string $notes = '';
+
+    // Rincian Item
+    public array $items = [];
+
+    // Modal Detail
+    public bool $showDetailModal = false;
+    public ?Budget $selectedBudget = null;
+    public string $newItemName = '';
+    public $newItemAmount = '';
+    public string $newItemNote = '';
+
+    // Modal Konfirmasi Hapus
+    public bool $showDeleteModal = false;
+    public ?int $deletingId = null;
+    public string $deletingCode = '';
+    public string $deletingTitle = '';
+
+    public function setTab(string $tab): void
+    {
+        $this->activeTab = $tab;
+        $this->resetPage();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedType(string $value): void
+    {
+        $this->resetValidation('limit_amount');
+        if ($value === 'pembelian_langsung') {
+            $this->limit_amount = '';
+        }
+    }
+
+    public function openCreateModal(string $defaultType = 'anggaran'): void
+    {
+        $this->resetValidation();
+        $this->reset(['editingId', 'title', 'peminta_id', 'work_order_id', 'notes']);
+        $this->type = $defaultType;
+        $this->limit_amount = '';
+        $this->items = [
+            ['item_name' => '', 'amount' => '', 'note' => ''],
+        ];
+        $this->showModal = true;
+    }
+
+    public function addItemRow(): void
+    {
+        $this->items[] = ['item_name' => '', 'amount' => '', 'note' => ''];
+    }
+
+    public function removeItemRow(int $index): void
+    {
+        if (count($this->items) > 1) {
+            unset($this->items[$index]);
+            $this->items = array_values($this->items);
+        }
+    }
+
+    public function save(): void
+    {
+        $cleanLimit = $this->type === 'anggaran'
+            ? (int) preg_replace('/[^0-9]/', '', (string) $this->limit_amount)
+            : 0;
+
+        $this->limit_amount = $cleanLimit;
+
+        foreach ($this->items as $i => $row) {
+            $this->items[$i]['amount'] = (int) preg_replace('/[^0-9]/', '', (string) ($row['amount'] ?? 0));
+        }
+
+        $this->validate([
+            'type' => 'required|in:anggaran,pembelian_langsung',
+            'title' => 'required|string|max:200',
+            'peminta_id' => 'required|exists:tb_karyawan,id',
+            'work_order_id' => 'nullable|exists:work_orders,id',
+            'limit_amount' => $this->type === 'anggaran' ? 'required|numeric|min:1000' : 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:1000',
+            'items' => 'required|array|min:1',
+            'items.*.item_name' => 'required|string|max:200',
+            'items.*.amount' => 'required|numeric|min:1',
+            'items.*.note' => 'nullable|string|max:200',
+        ], [
+            'title.required' => 'Keperluan wajib diisi.',
+            'peminta_id.required' => 'Peminta wajib dipilih.',
+            'limit_amount.min' => 'Batas anggaran minimal Rp 1.000.',
+            'items.*.item_name.required' => 'Nama item wajib diisi.',
+            'items.*.amount.min' => 'Nominal item minimal Rp 1.',
+        ]);
+
+        $code = DB::transaction(function () use ($cleanLimit) {
+            $prefix = $this->type === 'anggaran' ? 'ANG-' . date('Y') . '-' : 'BL-' . date('Y') . '-';
+            $lastCode = Budget::where('code', 'like', "{$prefix}%")->orderByDesc('code')->value('code');
+            $nextNum = $lastCode ? ((int) substr($lastCode, strlen($prefix))) + 1 : 1;
+
+            do {
+                $generatedCode = sprintf('%s%03d', $prefix, $nextNum++);
+            } while (Budget::where('code', $generatedCode)->exists());
+
+            $budget = Budget::create([
+                'code' => $generatedCode,
+                'type' => $this->type,
+                'title' => $this->title,
+                'peminta_id' => $this->peminta_id,
+                'work_order_id' => $this->work_order_id ?: null,
+                'limit_amount' => $cleanLimit,
+                'notes' => $this->notes ?: null,
+                'status' => 'approved',
+                'user_id' => Auth::id(),
+            ]);
+
+            $totalSpent = 0;
+            $itemSummaries = [];
+
+            foreach ($this->items as $row) {
+                $cleanAmount = (int) $row['amount'];
+                $totalSpent += $cleanAmount;
+                $itemSummaries[] = "{$row['item_name']} (Rp " . number_format($cleanAmount, 0, ',', '.') . ")";
+
+                $budget->items()->create([
+                    'item_name' => $row['item_name'],
+                    'amount' => $cleanAmount,
+                    'note' => $row['note'] ?: null,
+                    'spent_at' => now(),
+                ]);
+            }
+
+            if ($budget->workOrder) {
+                $jenisLabel = $this->type === 'anggaran' ? 'Anggaran' : 'Pembelian Langsung';
+                $pemintaName = $budget->peminta?->name ?? 'Tim';
+                $formattedTotal = 'Rp ' . number_format($totalSpent, 0, ',', '.');
+
+                $budget->workOrder->logs()->create([
+                    'user_id' => Auth::id(),
+                    'action' => "{$jenisLabel} [{$generatedCode}]: {$this->title} ({$formattedTotal})",
+                    'note' => "Peminta: {$pemintaName} • Rincian: " . implode(', ', $itemSummaries),
+                ]);
+            }
+
+            return $generatedCode;
+        });
+
+        $this->showModal = false;
+        session()->flash('success', "{$code} berhasil disimpan.");
+    }
+
+    public function openDetail(int $id): void
+    {
+        $this->resetValidation();
+        $this->reset(['newItemName', 'newItemAmount', 'newItemNote']);
+        $this->selectedBudget = Budget::with(['peminta', 'workOrder', 'items'])->findOrFail($id);
+        $this->showDetailModal = true;
+    }
+
+    public function addExpenseItem(): void
+    {
+        if (! $this->selectedBudget) return;
+
+        $this->newItemAmount = (int) preg_replace('/[^0-9]/', '', (string) $this->newItemAmount);
+
+        $this->validate([
+            'newItemName' => 'required|string|max:200',
+            'newItemAmount' => 'required|numeric|min:1',
+            'newItemNote' => 'nullable|string|max:200',
+        ]);
+
+        $this->selectedBudget->items()->create([
+            'item_name' => $this->newItemName,
+            'amount' => $this->newItemAmount,
+            'note' => $this->newItemNote ?: null,
+            'spent_at' => now(),
+        ]);
+
+        if ($this->selectedBudget->workOrder) {
+            $formattedAmount = 'Rp ' . number_format($this->newItemAmount, 0, ',', '.');
+            $this->selectedBudget->workOrder->logs()->create([
+                'user_id' => Auth::id(),
+                'action' => "Pemakaian Dana [{$this->selectedBudget->code}]: {$this->newItemName} ({$formattedAmount})",
+                'note' => $this->newItemNote ?: "Keperluan: {$this->selectedBudget->title}",
+            ]);
+        }
+
+        $this->reset(['newItemName', 'newItemAmount', 'newItemNote']);
+        $this->selectedBudget->load('items');
+        session()->flash('success', 'Item ditambahkan.');
+    }
+
+    public function confirmDelete(int $id): void
+    {
+        $budget = Budget::findOrFail($id);
+        $this->deletingId = $budget->id;
+        $this->deletingCode = $budget->code;
+        $this->deletingTitle = $budget->title;
+        $this->showDetailModal = false;
+        $this->showDeleteModal = true;
+    }
+
+    public function executeDelete(): void
+    {
+        if (! $this->deletingId) return;
+
+        $budget = Budget::findOrFail($this->deletingId);
+        $code = $budget->code;
+        $budget->delete();
+
+        $this->reset(['showDeleteModal', 'deletingId', 'deletingCode', 'deletingTitle']);
+        session()->flash('success', "{$code} dihapus.");
+    }
+
+    public function with(): array
+    {
+        $budgets = Budget::with(['peminta', 'workOrder', 'items'])
+            ->when($this->activeTab !== 'all', fn ($q) => $q->where('type', $this->activeTab))
+            ->when($this->search, function ($q) {
+                $q->where(function ($sub) {
+                    $sub->where('code', 'like', "%{$this->search}%")
+                        ->orWhere('title', 'like', "%{$this->search}%")
+                        ->orWhere('notes', 'like', "%{$this->search}%")
+                        ->orWhereHas('peminta', fn ($k) => $k->where('name', 'like', "%{$this->search}%")->orWhere('inisial', 'like', "%{$this->search}%"))
+                        ->orWhereHas('workOrder', fn ($w) => $w->where('product_name', 'like', "%{$this->search}%")->orWhere('ticket_code', 'like', "%{$this->search}%"));
+                });
+            })
+            ->latest()
+            ->paginate(9);
+
+        $totalLimit = Budget::where('type', 'anggaran')->sum('limit_amount');
+        $totalUsedAnggaran = DB::table('budget_items')
+            ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
+            ->where('budgets.type', 'anggaran')
+            ->sum('budget_items.amount');
+        $totalDirectPurchase = DB::table('budget_items')
+            ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
+            ->where('budgets.type', 'pembelian_langsung')
+            ->sum('budget_items.amount');
+
+        $karyawanOptions = Karyawan::orderBy('name')
+            ->get()
+            ->map(fn ($k) => [
+                'id' => $k->id,
+                'inisial' => $k->inisial,
+                'name' => $k->name,
+                'label' => "{$k->name} ({$k->inisial})",
+            ])
+            ->values();
+
+        $workOrderOptions = WorkOrder::latest()
+            ->take(50)
+            ->get()
+            ->map(fn ($wo) => [
+                'id' => $wo->id,
+                'code' => $wo->ticket_code,
+                'name' => $wo->product_name,
+                'label' => "{$wo->ticket_code} — {$wo->product_name}",
+            ])
+            ->values();
+
+        return [
+            'budgets' => $budgets,
+            'karyawanOptions' => $karyawanOptions,
+            'workOrderOptions' => $workOrderOptions,
+            'totalLimit' => $totalLimit,
+            'totalUsedAnggaran' => $totalUsedAnggaran,
+            'totalRemaining' => max(0, $totalLimit - $totalUsedAnggaran),
+            'totalDirectPurchase' => $totalDirectPurchase,
+        ];
+    }
+};
+?>
+
+<div
+    x-data="{ 
+        anyModalOpen: @js($showModal || $showDetailModal || $showDeleteModal),
+        init() {
+            this.$watch('anyModalOpen', value => {
+                document.documentElement.classList.toggle('overflow-hidden', value);
+                document.body.classList.toggle('overflow-hidden', value);
+            });
+        }
+    }"
+    x-effect="anyModalOpen = @js($showModal || $showDetailModal || $showDeleteModal)"
+    class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5"
+>
+    <!-- Hero Banner -->
+    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
+        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/20 blur-3xl pointer-events-none"></div>
+        <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: radial-gradient(#C89B54 1px, transparent 1px); background-size: 18px 18px;"></div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <span class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10 text-[10px] font-mono uppercase tracking-widest text-[#E5C185] font-semibold">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#C89B54]"></span>
+                    Keuangan R&amp;D
+                </span>
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white mt-1">Anggaran &amp; Pembelian Langsung</h1>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" wire:click="openCreateModal('pembelian_langsung')" class="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-2 transition active:scale-95 cursor-pointer">
+                    <span class="text-[#C89B54] font-extrabold">+</span>
+                    <span>Pembelian Langsung</span>
+                </button>
+                <button type="button" wire:click="openCreateModal('anggaran')" class="h-10 px-4 rounded-xl bg-[#9EE2C4] hover:bg-[#b0ebd1] text-[#11241C] text-xs font-extrabold flex items-center gap-2 transition active:scale-95 shadow-lg shadow-black/20 cursor-pointer">
+                    <span>+ Anggaran</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ringkasan Dana -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
+            <div>
+                <span class="text-xs font-semibold text-stone-500 block">Total Anggaran</span>
+                <p class="text-3xl font-extrabold tracking-tight text-stone-900 mt-2.5">Rp {{ number_format($totalLimit, 0, ',', '.') }}</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                </svg>
+            </div>
+        </div>
+
+        <div class="bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
+            <div>
+                <span class="text-xs font-semibold text-stone-500 block">Terpakai</span>
+                <p class="text-3xl font-extrabold tracking-tight text-amber-700 mt-2.5">Rp {{ number_format($totalUsedAnggaran, 0, ',', '.') }}</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18 9 11.25l4.306 4.306a11.95 11.95 0 0 1 5.814-5.518l2.74-1.22m0 0-5.94-2.281m5.94 2.28-2.28 5.941" />
+                </svg>
+            </div>
+        </div>
+
+        <div class="bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
+            <div>
+                <span class="text-xs font-semibold text-stone-500 block">Sisa Anggaran</span>
+                <p class="text-3xl font-extrabold tracking-tight text-emerald-700 mt-2.5">Rp {{ number_format($totalRemaining, 0, ',', '.') }}</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-700 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18 9 11.25l4.306 4.306a11.95 11.95 0 0 1 5.814-5.518l2.74-1.22m0 0-5.94-2.281m5.94 2.28-2.28 5.941" />
+                </svg>
+            </div>
+        </div>
+
+        <div class="bg-[#172620] text-white border border-transparent rounded-2xl p-5 flex items-start justify-between shadow-xs">
+            <div>
+                <span class="text-xs font-medium text-[#A8B5AF] block">Pembelian Langsung</span>
+                <p class="text-3xl font-extrabold tracking-tight text-[#9EE2C4] mt-2.5">Rp {{ number_format($totalDirectPurchase, 0, ',', '.') }}</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notifikasi -->
+    @if (session('success'))
+        <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 3500)" x-show="show" x-transition class="rounded-xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-sm border border-transparent">
+            <div class="flex items-center gap-2.5">
+                <span class="text-[#9EE2C4] font-bold">&#10003;</span>
+                <span>{{ session('success') }}</span>
+            </div>
+            <button type="button" @click="show = false" class="text-[#C89B54] font-bold uppercase text-[11px] px-2 py-1 cursor-pointer">OK</button>
+        </div>
+    @endif
+
+    <!-- Filter & Pencarian -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start">
+            <button type="button" wire:click="setTab('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer {{ $activeTab === 'all' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Semua</button>
+            <button type="button" wire:click="setTab('anggaran')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer {{ $activeTab === 'anggaran' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Anggaran</button>
+            <button type="button" wire:click="setTab('pembelian_langsung')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer {{ $activeTab === 'pembelian_langsung' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Pembelian Langsung</button>
+        </div>
+
+        <div class="relative w-full sm:w-72">
+            <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+            </svg>
+            <input wire:model.live.debounce.300ms="search" type="text" placeholder="Cari keperluan, peminta, atau tugas..." class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none transition-colors">
+        </div>
+    </div>
+
+    <!-- Grid Kartu -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        @forelse ($budgets as $budget)
+            @php
+                $used = $budget->totalUsed();
+                $limit = (int) $budget->limit_amount;
+                $sisa = $limit - $used;
+                $percent = $limit > 0 ? min(100, round(($used / $limit) * 100)) : 0;
+            @endphp
+
+            <div wire:key="budget-{{ $budget->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-5 flex flex-col justify-between space-y-4 hover:border-stone-300 transition-colors shadow-2xs">
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono text-[11px] font-bold text-stone-500">{{ $budget->code }}</span>
+                        @if ($budget->type === 'anggaran')
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Anggaran</span>
+                        @else
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">Pembelian Langsung</span>
+                        @endif
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <h3 class="text-sm font-extrabold text-stone-900 leading-snug">{{ $budget->title }}</h3>
+                        <p class="text-xs text-stone-500 flex items-center gap-1.5">
+                            <span>Peminta:</span>
+                            @if ($budget->peminta)
+                                <span class="px-1.5 py-0.5 rounded bg-stone-100 font-mono text-[10px] font-bold text-stone-700">{{ $budget->peminta->inisial }}</span>
+                                <strong class="text-stone-800">{{ $budget->peminta->name }}</strong>
+                            @else
+                                <span>—</span>
+                            @endif
+                        </p>
+
+                        @if ($budget->workOrder)
+                            <a href="{{ route('work-orders.show', $budget->workOrder) }}" wire:navigate class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#172620]/5 hover:bg-[#172620]/10 border border-[#172620]/10 text-xs transition group" title="{{ $budget->workOrder->ticket_code }} — {{ $budget->workOrder->product_name }}">
+                                <svg class="w-3.5 h-3.5 text-[#9A6F26] shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" /></svg>
+                                <span class="font-mono text-[10px] font-bold text-[#9A6F26] shrink-0">{{ $budget->workOrder->ticket_code }}</span>
+                                <span class="truncate font-semibold text-stone-800 group-hover:underline">{{ $budget->workOrder->product_name }}</span>
+                            </a>
+                        @endif
+                    </div>
+
+                    @if ($budget->type === 'anggaran')
+                        <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70 space-y-1.5">
+                            <div class="flex justify-between text-[11px]"><span class="text-stone-500">Batas</span><span class="font-mono font-bold text-stone-900">Rp {{ number_format($limit, 0, ',', '.') }}</span></div>
+                            <div class="flex justify-between text-[11px]"><span class="text-stone-500">Terpakai</span><span class="font-mono font-bold text-amber-700">Rp {{ number_format($used, 0, ',', '.') }}</span></div>
+                            <div class="w-full h-1.5 rounded-full bg-stone-200 overflow-hidden">
+                                <div class="h-full rounded-full {{ $sisa < 0 ? 'bg-red-600' : 'bg-[#172620]' }}" style="width: {{ $percent }}%"></div>
+                            </div>
+                            <div class="flex justify-between text-[11px]"><span class="text-stone-500">Sisa</span><span class="font-mono font-extrabold {{ $sisa < 0 ? 'text-red-600' : 'text-emerald-700' }}">Rp {{ number_format($sisa, 0, ',', '.') }}</span></div>
+                        </div>
+                    @else
+                        <div class="p-3 rounded-xl bg-sky-50/50 border border-sky-200/60 flex items-center justify-between">
+                            <span class="text-xs text-stone-600">Total</span>
+                            <span class="font-mono text-sm font-extrabold text-sky-900">Rp {{ number_format($used, 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+
+                    <ul class="space-y-1 text-xs">
+                        @foreach ($budget->items->take(3) as $item)
+                            <li class="flex items-center justify-between gap-2 text-stone-700">
+                                <span class="truncate">&bull; {{ $item->item_name }}</span>
+                                <span class="font-mono text-[11px] text-stone-500 shrink-0">Rp {{ number_format($item->amount, 0, ',', '.') }}</span>
+                            </li>
+                        @endforeach
+                        @if ($budget->items->count() > 3)
+                            <li class="text-[11px] text-stone-400">+{{ $budget->items->count() - 3 }} lainnya</li>
+                        @endif
+                    </ul>
+
+                    @if ($budget->notes)
+                        <p class="text-[11px] text-stone-500 bg-stone-50 px-2.5 py-1.5 rounded-lg border border-stone-100">{{ $budget->notes }}</p>
+                    @endif
+                </div>
+
+                <div class="pt-3 border-t border-stone-100 flex items-center justify-between">
+                    <span class="text-[11px] text-stone-400 font-mono">{{ $budget->created_at->timezone('Asia/Jakarta')->format('d M Y • H:i') }} WIB</span>
+                    <button type="button" wire:click="openDetail({{ $budget->id }})" class="text-xs font-bold text-[#172620] hover:underline cursor-pointer">Detail &rarr;</button>
+                </div>
+            </div>
+        @empty
+            <div class="col-span-full bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center text-xs text-stone-500">Belum ada data.</div>
+        @endforelse
+    </div>
+
+    @if ($budgets->hasPages())
+        <div class="mt-6">{{ $budgets->links() }}</div>
+    @endif
+
+    <!-- MODAL FORM -->
+    @if ($showModal)
+        <div x-data="{ closing: false, closeModal() { if (this.closing) return; this.closing = true; setTimeout(() => { $wire.set('showModal', false); }, 210); } }" @keydown.escape.window="closeModal()" @click.self="closeModal()" :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'" class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-hidden">
+            <div :class="closing ? 'modal-card-leave' : 'modal-card-enter'" class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-2xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.35)] flex flex-col max-h-[90vh]">
+                
+                <!-- Header Modal -->
+                <div class="px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 rounded-t-3xl shrink-0">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-10 h-10 rounded-2xl bg-[#172620] text-[#E5C185] flex items-center justify-center shrink-0 shadow-sm">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" /></svg>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-stone-900 tracking-tight">Catat Anggaran &amp; Belanja</h3>
+                            <p class="text-xs text-stone-500 mt-0.5">Catat alokasi dana R&amp;D atau transaksi pembelian langsung beserta rincian itemnya.</p>
+                        </div>
+                    </div>
+                    <button type="button" @click="closeModal()" class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-400 hover:text-stone-900 hover:border-stone-300 hover:bg-stone-50 active:scale-90 flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0" title="Tutup">
+                        <svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+
+                <!-- Body Modal -->
+                <div class="p-5 sm:p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
+                    
+                    <!-- Segmented Control Jenis -->
+                    <div>
+                        <label class="block text-xs font-bold text-stone-800 mb-1.5">Jenis Pencatatan <span class="text-red-500">*</span></label>
+                        <div class="relative grid grid-cols-2 p-1 rounded-2xl bg-stone-100/90 border border-stone-200/80">
+                            <div class="absolute top-1 bottom-1 w-[calc(50%-0.25rem)] rounded-xl bg-[#172620] shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] pointer-events-none {{ $type === 'pembelian_langsung' ? 'translate-x-[calc(100%+0.25rem)]' : 'translate-x-0' }}"></div>
+                            <button type="button" wire:click="$set('type', 'anggaran')" class="relative z-10 py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors duration-200 cursor-pointer {{ $type === 'anggaran' ? 'text-white' : 'text-stone-600 hover:text-stone-900' }}">
+                                <span class="w-2 h-2 rounded-full transition-colors duration-200 {{ $type === 'anggaran' ? 'bg-[#9EE2C4]' : 'bg-stone-400' }}"></span>
+                                <span>Anggaran</span>
+                            </button>
+                            <button type="button" wire:click="$set('type', 'pembelian_langsung')" class="relative z-10 py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors duration-200 cursor-pointer {{ $type === 'pembelian_langsung' ? 'text-white' : 'text-stone-600 hover:text-stone-900' }}">
+                                <span class="w-2 h-2 rounded-full transition-colors duration-200 {{ $type === 'pembelian_langsung' ? 'bg-[#C89B54]' : 'bg-stone-400' }}"></span>
+                                <span>Pembelian Langsung</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Baris 1: Keperluan & Peminta -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Keperluan <span class="text-red-500">*</span></label>
+                            <input wire:model="title" type="text" placeholder="Contoh: Belanja komponen prototipe" class="w-full h-9.5 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
+                            @error('title') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div class="relative" x-data="{ open: false, search: '', selectedId: @entangle('peminta_id'), options: @js($karyawanOptions), get selectedItem() { return this.options.find(o => Number(o.id) === Number(this.selectedId)) || null; }, get filtered() { const q = this.search.trim().toLowerCase(); if (!q) return this.options; return this.options.filter(o => o.name.toLowerCase().includes(q) || o.inisial.toLowerCase().includes(q)); }, choose(opt) { this.selectedId = opt.id; this.search = ''; this.open = false; } }" @click.outside="open = false">
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Peminta <span class="text-red-500">*</span></label>
+                            <button type="button" @click="open = !open; $nextTick(() => { if (open) $refs.pemintaSearch?.focus() })" class="w-full h-9.5 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition-colors cursor-pointer">
+                                <template x-if="selectedItem">
+                                    <span class="flex items-center gap-2 min-w-0"><span class="px-1.5 py-0.5 rounded-md bg-[#172620]/10 font-mono text-[10px] font-bold text-[#172620] shrink-0" x-text="selectedItem.inisial"></span><span class="truncate font-semibold text-stone-900" x-text="selectedItem.name"></span></span>
+                                </template>
+                                <template x-if="!selectedItem"><span class="text-stone-400 truncate">Pilih karyawan...</span></template>
+                                <svg class="w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                            </button>
+                            <div x-show="open" x-transition class="absolute left-0 right-0 top-full mt-1.5 bg-white border border-stone-200 rounded-2xl shadow-xl z-50 overflow-hidden">
+                                <div class="p-2 border-b border-stone-100 bg-stone-50">
+                                    <div class="relative">
+                                        <svg class="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+                                        <input x-ref="pemintaSearch" x-model="search" type="text" placeholder="Cari nama atau inisial..." class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
+                                    </div>
+                                </div>
+                                <ul class="max-h-44 overflow-y-auto custom-scrollbar divide-y divide-stone-50 text-xs">
+                                    <template x-for="opt in filtered" :key="opt.id">
+                                        <li><button type="button" @click="choose(opt)" class="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 hover:bg-stone-100/80 transition cursor-pointer" :class="Number(selectedId) === Number(opt.id) ? 'bg-[#172620]/8 text-[#172620] font-bold' : 'text-stone-700'">
+                                            <div class="flex items-center gap-2 min-w-0"><span class="px-1.5 py-0.5 rounded bg-stone-100 font-mono text-[10px] font-bold text-stone-700 shrink-0" x-text="opt.inisial"></span><span class="truncate" x-text="opt.name"></span></div>
+                                            <span x-show="Number(selectedId) === Number(opt.id)" class="text-[#172620] font-bold shrink-0">&#10003;</span>
+                                        </button></li>
+                                    </template>
+                                    <li x-show="filtered.length === 0" class="px-3 py-4 text-center text-stone-400">Karyawan tidak ditemukan</li>
+                                </ul>
+                            </div>
+                            @error('peminta_id') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+
+                    <!-- Baris 2: Batas Anggaran & Pekerjaan R&D -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div class="{{ $type === 'pembelian_langsung' ? 'opacity-50 pointer-events-none' : '' }}">
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Batas Anggaran {!! $type === 'anggaran' ? '<span class="text-red-500">*</span>' : '<span class="text-stone-400 font-normal">(hanya untuk Anggaran)</span>' !!}</label>
+                            <div
+                                x-data="{
+                                    display: '',
+                                    init() {
+                                        const initial = String($wire.get('limit_amount') ?? '').replace(/\D/g, '');
+                                        this.display = initial ? Number(initial).toLocaleString('id-ID') : '';
+                                    },
+                                    onInput(e) {
+                                        const digits = e.target.value.replace(/\D/g, '');
+                                        this.display = digits ? Number(digits).toLocaleString('id-ID') : '';
+                                        e.target.value = this.display;
+                                        $wire.set('limit_amount', digits, false);
+                                    }
+                                }"
+                                class="relative"
+                            >
+                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Rp</span>
+                                <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="1.000.000" {{ $type === 'pembelian_langsung' ? 'disabled' : '' }} class="w-full h-9.5 pl-12 pr-3.5 rounded-xl border border-stone-300/90 bg-white font-mono text-xs font-semibold text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
+                            </div>
+                            @error('limit_amount') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div class="relative" x-data="{ open: false, search: '', selectedId: @entangle('work_order_id'), options: @js($workOrderOptions), get selectedItem() { return this.options.find(o => Number(o.id) === Number(this.selectedId)) || null; }, get filtered() { const q = this.search.trim().toLowerCase(); if (!q) return this.options; return this.options.filter(o => o.code.toLowerCase().includes(q) || o.name.toLowerCase().includes(q)); }, choose(opt) { this.selectedId = opt.id; this.search = ''; this.open = false; }, clear() { this.selectedId = null; this.search = ''; this.open = false; } }" @click.outside="open = false">
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Pekerjaan R&amp;D <span class="text-stone-400 font-normal">(opsional)</span></label>
+                            <button type="button" @click="open = !open; $nextTick(() => { if (open) $refs.woSearch?.focus() })" class="w-full h-9.5 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition-colors cursor-pointer">
+                                <template x-if="selectedItem">
+                                    <span class="flex items-center gap-2 min-w-0"><span class="font-mono text-[10px] font-bold text-[#9A6F26] bg-amber-50 border border-amber-200/70 px-1.5 py-0.5 rounded shrink-0" x-text="selectedItem.code"></span><span class="truncate font-semibold text-stone-900" x-text="selectedItem.name"></span></span>
+                                </template>
+                                <template x-if="!selectedItem"><span class="text-stone-400 truncate">Pilih tugas terkait...</span></template>
+                                <svg class="w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                            </button>
+                            <div x-show="open" x-transition class="absolute left-0 right-0 top-full mt-1.5 bg-white border border-stone-200 rounded-2xl shadow-xl z-50 overflow-hidden">
+                                <div class="p-2 border-b border-stone-100 bg-stone-50 flex items-center gap-1.5">
+                                    <div class="relative flex-1">
+                                        <svg class="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+                                        <input x-ref="woSearch" x-model="search" type="text" placeholder="Cari kode atau nama tugas..." class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
+                                    </div>
+                                    <button type="button" x-show="selectedId" @click="clear()" class="h-8 px-2.5 rounded-lg text-[11px] font-semibold text-stone-500 hover:bg-stone-200/70 hover:text-stone-800 cursor-pointer">Reset</button>
+                                </div>
+                                <ul class="max-h-40 overflow-y-auto custom-scrollbar divide-y divide-stone-50 text-xs">
+                                    <template x-for="opt in filtered" :key="opt.id">
+                                        <li><button type="button" @click="choose(opt)" class="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 hover:bg-stone-100/80 transition cursor-pointer" :class="Number(selectedId) === Number(opt.id) ? 'bg-[#172620]/8 text-[#172620] font-bold' : 'text-stone-700'">
+                                            <div class="flex items-center gap-2 min-w-0"><span class="font-mono text-[10px] font-bold text-[#9A6F26] shrink-0" x-text="opt.code"></span><span class="truncate" x-text="opt.name"></span></div>
+                                            <span x-show="Number(selectedId) === Number(opt.id)" class="text-[#172620] font-bold shrink-0">&#10003;</span>
+                                        </button></li>
+                                    </template>
+                                    <li x-show="filtered.length === 0" class="px-3 py-4 text-center text-stone-400">Tugas tidak ditemukan</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Box Rincian Item -->
+                    <div
+                        x-data="{
+                            get totalRincian() {
+                                const rows = $wire.items || [];
+                                return rows.reduce((sum, r) => {
+                                    const n = Number(String(r.amount ?? '').replace(/\D/g, ''));
+                                    return sum + (isNaN(n) ? 0 : n);
+                                }, 0);
+                            }
+                        }"
+                        class="p-3.5 rounded-2xl bg-stone-50/90 border border-stone-200/90 space-y-2.5"
+                    >
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <label class="text-xs font-extrabold text-stone-900 block">Rincian Item</label>
+                                <span class="text-[11px] text-stone-500">Daftar pengeluaran atau kebutuhan dana</span>
+                            </div>
+                            <button type="button" wire:click="addItemRow" class="h-8 px-3 rounded-xl bg-[#172620] hover:bg-[#22362E] active:scale-95 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer">
+                                <span class="text-[#9EE2C4] font-extrabold">+</span>
+                                <span>Tambah Item</span>
+                            </button>
+                        </div>
+
+                        <div class="space-y-2 max-h-44 overflow-y-auto custom-scrollbar pr-0.5">
+                            @foreach ($items as $index => $row)
+                                <div wire:key="item-row-{{ $type }}-{{ $index }}" class="item-row-enter bg-white p-2.5 rounded-xl border border-stone-200/90 shadow-2xs space-y-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-5 h-5 rounded-md bg-stone-100 text-stone-500 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">{{ $index + 1 }}</span>
+                                        <div class="flex-1">
+                                            <input wire:model="items.{{ $index }}.item_name" type="text" placeholder="Nama item" class="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs font-medium text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] transition-colors">
+                                        </div>
+                                        @if (count($items) > 1)
+                                            <button type="button" wire:click="removeItemRow({{ $index }})" class="group w-8 h-8 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 active:scale-90 flex items-center justify-center transition cursor-pointer shrink-0" title="Hapus baris">
+                                                <svg class="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                                            </button>
+                                        @endif
+                                    </div>
+                                    @error("items.{$index}.item_name") <p class="text-[10px] text-red-600 pl-7">{{ $message }}</p> @enderror
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-0 sm:pl-7">
+                                        <div
+                                            x-data="{
+                                                display: '',
+                                                init() {
+                                                    const initial = String($wire.get('items.{{ $index }}.amount') ?? '').replace(/\D/g, '');
+                                                    this.display = initial ? Number(initial).toLocaleString('id-ID') : '';
+                                                },
+                                                onInput(e) {
+                                                    const digits = e.target.value.replace(/\D/g, '');
+                                                    this.display = digits ? Number(digits).toLocaleString('id-ID') : '';
+                                                    e.target.value = this.display;
+                                                    $wire.set('items.{{ $index }}.amount', digits, false);
+                                                }
+                                            }"
+                                        >
+                                            <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="Nominal" class="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-white font-mono placeholder:font-sans text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] transition-colors">
+                                        </div>
+                                        <div>
+                                            <input wire:model="items.{{ $index }}.note" type="text" placeholder="Catatan item (opsional)" class="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-700 placeholder:text-stone-400 outline-none focus:border-[#172620] transition-colors">
+                                        </div>
+                                    </div>
+                                    @error("items.{$index}.amount") <p class="text-[10px] text-red-600 pl-7">{{ $message }}</p> @enderror
+                                </div>
+                            @endforeach
+                        </div>
+
+                        <div class="pt-2 border-t border-stone-200/80 flex items-center justify-between text-xs">
+                            <span class="font-semibold text-stone-500">Total Rincian ({{ count($items) }} item)</span>
+                            <span class="font-mono text-sm font-extrabold text-[#172620]" x-text="'Rp ' + totalRincian.toLocaleString('id-ID')"></span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-stone-800 mb-1.5">Catatan <span class="text-stone-400 font-normal">(opsional)</span></label>
+                        <textarea wire:model="notes" rows="2" placeholder="Tambahkan keterangan atau informasi pendukung jika ada..." class="w-full p-3 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 resize-none transition-colors"></textarea>
+                    </div>
+
+                </div>
+
+                <!-- Footer Modal -->
+                <div class="px-6 py-3.5 bg-stone-50 border-t border-stone-100 flex items-center justify-end gap-2.5 rounded-b-3xl shrink-0">
+                    <button type="button" @click="closeModal()" class="h-9.5 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 active:scale-95 text-xs font-bold text-stone-700 transition cursor-pointer">Batal</button>
+                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="h-9.5 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60">
+                        <span wire:loading.remove wire:target="save">Simpan Catatan</span>
+                        <span wire:loading wire:target="save">Menyimpan...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- MODAL DETAIL -->
+    @if ($showDetailModal && $selectedBudget)
+        <div x-data="{ closing: false, closeDetail() { if (this.closing) return; this.closing = true; setTimeout(() => { $wire.set('showDetailModal', false); }, 210); } }" @keydown.escape.window="closeDetail()" @click.self="closeDetail()" :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'" class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/55 p-4 overflow-hidden">
+            <div :class="closing ? 'modal-card-leave' : 'modal-card-enter'" class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+                <div class="px-6 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/60 shrink-0">
+                    <div class="space-y-1">
+                        <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $selectedBudget->code }}</span>
+                        <h3 class="text-base font-extrabold text-stone-900">{{ $selectedBudget->title }}</h3>
+                        <p class="text-xs text-stone-500">Peminta: <strong class="text-stone-800">{{ $selectedBudget->peminta?->name ?? '—' }}</strong></p>
+                        @if ($selectedBudget->workOrder)
+                            <p class="text-xs text-stone-500">Pekerjaan R&amp;D: <a href="{{ route('work-orders.show', $selectedBudget->workOrder) }}" wire:navigate class="font-semibold text-[#172620] hover:underline">{{ $selectedBudget->workOrder->ticket_code }} — {{ $selectedBudget->workOrder->product_name }}</a></p>
+                        @endif
+                    </div>
+                    <button type="button" @click="closeDetail()" class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-500 hover:text-stone-900 active:scale-90 flex items-center justify-center transition cursor-pointer shrink-0"><svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>
+                </div>
+                
+                <div class="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
+                    @if ($selectedBudget->type === 'anggaran')
+                        <div class="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-center">
+                            <div><span class="text-[11px] text-stone-500 block">Batas</span><span class="font-mono text-xs font-extrabold text-stone-900">Rp {{ number_format($selectedBudget->limit_amount, 0, ',', '.') }}</span></div>
+                            <div><span class="text-[11px] text-stone-500 block">Terpakai</span><span class="font-mono text-xs font-extrabold text-amber-700">Rp {{ number_format($selectedBudget->totalUsed(), 0, ',', '.') }}</span></div>
+                            <div><span class="text-[11px] text-stone-500 block">Sisa</span><span class="font-mono text-xs font-extrabold text-emerald-700">Rp {{ number_format($selectedBudget->limit_amount - $selectedBudget->totalUsed(), 0, ',', '.') }}</span></div>
+                        </div>
+                    @endif
+                    <div class="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden">
+                        @foreach ($selectedBudget->items as $item)
+                            <div class="p-3 flex items-center justify-between gap-3 text-xs bg-white">
+                                <div>
+                                    <p class="font-bold text-stone-900">{{ $item->item_name }}</p>
+                                    <p class="text-[11px] text-stone-400 font-mono">{{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB @if ($item->note)&middot; <span class="font-sans text-stone-500">{{ $item->note }}</span>@endif</p>
+                                </div>
+                                <span class="font-mono font-bold text-stone-800 shrink-0">Rp {{ number_format($item->amount, 0, ',', '.') }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                    <form wire:submit="addExpenseItem" class="p-3.5 rounded-xl bg-stone-50 border border-stone-200 space-y-2.5">
+                        <span class="text-xs font-bold text-stone-800 block">+ Tambah Item</span>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input wire:model="newItemName" type="text" placeholder="Buat apa" class="h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-xs text-stone-900 outline-none focus:border-[#172620]">
+                            <div
+                                x-data="{
+                                    display: '',
+                                    init() {
+                                        const initial = String($wire.get('newItemAmount') ?? '').replace(/\D/g, '');
+                                        this.display = initial ? Number(initial).toLocaleString('id-ID') : '';
+                                    },
+                                    onInput(e) {
+                                        const digits = e.target.value.replace(/\D/g, '');
+                                        this.display = digits ? Number(digits).toLocaleString('id-ID') : '';
+                                        e.target.value = this.display;
+                                        $wire.set('newItemAmount', digits, false);
+                                    }
+                                }"
+                            >
+                                <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="Nominal" class="w-full h-8 px-2.5 rounded-lg border border-stone-300 bg-white font-mono placeholder:font-sans text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620]">
+                            </div>
+                            <input wire:model="newItemNote" type="text" placeholder="Catatan" class="h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-xs text-stone-900 outline-none focus:border-[#172620]">
+                        </div>
+                        <button type="submit" class="h-8 px-3.5 rounded-lg bg-[#172620] text-white text-xs font-semibold active:scale-95 transition cursor-pointer">Tambah</button>
+                    </form>
+                </div>
+                
+                <div class="px-6 py-3 bg-stone-50 border-t border-stone-100 flex items-center justify-between shrink-0">
+                    <button type="button" wire:click="confirmDelete({{ $selectedBudget->id }})" class="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer">Hapus</button>
+                    <button type="button" @click="closeDetail()" class="h-8 px-4 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-stone-700 active:scale-95 transition cursor-pointer">Tutup</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- MODAL KONFIRMASI HAPUS -->
+    @if ($showDeleteModal)
+        <div x-data="{ closing: false, closeDelete() { if (this.closing) return; this.closing = true; setTimeout(() => { $wire.set('showDeleteModal', false); }, 210); } }" @keydown.escape.window="closeDelete()" @click.self="closeDelete()" :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'" class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-hidden">
+            <div :class="closing ? 'modal-card-leave' : 'modal-card-enter'" class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden">
+                <div class="p-6 text-center space-y-2.5">
+                    <div class="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center mx-auto">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
+                    </div>
+                    <h3 class="text-base font-extrabold text-stone-900">Hapus Catatan Ini?</h3>
+                    <p class="text-xs text-stone-500 leading-relaxed"><span class="font-mono font-bold text-stone-800">{{ $deletingCode }}</span> — {{ $deletingTitle }} akan dihapus permanen beserta seluruh rincian itemnya.</p>
+                </div>
+                <div class="px-6 py-3.5 bg-stone-50 border-t border-stone-100 flex items-center justify-end gap-2">
+                    <button type="button" @click="closeDelete()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 active:scale-95 text-xs font-semibold text-stone-700 transition cursor-pointer">Batal</button>
+                    <button type="button" wire:click="executeDelete" class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer">Ya, Hapus</button>
+                </div>
+            </div>
+        </div>
+    @endif
+</div>
+
+<style>
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #e7e5e4; border-radius: 10px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #d6d3d1; }
+</style>
