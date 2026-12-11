@@ -247,22 +247,18 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
                         type="submit"
                         wire:loading.attr="disabled"
                         wire:target="login"
-                        class="w-full h-12 bg-[#172620] hover:bg-[#21362D] active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-lg shadow-[#172620]/20 transition-all duration-200 flex items-center justify-center disabled:opacity-80 disabled:cursor-wait cursor-pointer group overflow-hidden relative"
+                        class="w-full h-12 bg-[#172620] hover:bg-[#21362D] active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-lg shadow-[#172620]/20 transition-all duration-200 inline-flex items-center justify-center gap-2.5 disabled:opacity-80 disabled:cursor-wait cursor-pointer group"
                     >
-                        <span wire:loading.remove wire:target="login" class="inline-flex items-center justify-center gap-2.5 relative z-10">
-                            <span>Masuk ke Sistem</span>
-                            <svg class="w-4 h-4 text-[#C89B54] group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                            </svg>
-                        </span>
+                        <span wire:loading.remove wire:target="login">Masuk ke Sistem</span>
+                        <svg wire:loading.remove wire:target="login" class="w-4 h-4 text-[#C89B54] group-hover:translate-x-1 transition-transform shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                        </svg>
 
-                        <span wire:loading.flex wire:target="login" class="items-center justify-center gap-2.5 relative z-10">
-                            <svg class="animate-spin h-4 w-4 text-[#C89B54] shrink-0" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                            </svg>
-                            <span>Memverifikasi...</span>
-                        </span>
+                        <svg wire:loading wire:target="login" class="animate-spin h-4 w-4 text-[#C89B54] shrink-0" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                        </svg>
+                        <span wire:loading wire:target="login">Memverifikasi...</span>
                     </button>
                 </div>
             </form>
