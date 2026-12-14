@@ -303,7 +303,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
 <div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
     <!-- Hero Banner -->
-    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
+    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
         <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/20 blur-3xl pointer-events-none"></div>
         <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: radial-gradient(#C89B54 1px, transparent 1px); background-size: 18px 18px;"></div>
 
@@ -329,11 +329,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     </div>
 
     <!-- Ringkasan Dana -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
-            <div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors shadow-2xs">
+            <div class="min-w-0">
                 <span class="text-xs font-semibold text-stone-500 block">Total Anggaran</span>
-                <p class="text-3xl font-extrabold tracking-tight text-stone-900 mt-2.5">Rp {{ number_format($totalLimit, 0, ',', '.') }}</p>
+                <p class="text-xl sm:text-2xl xl:text-3xl font-extrabold tracking-tight text-stone-900 mt-2 truncate">Rp {{ number_format($totalLimit, 0, ',', '.') }}</p>
             </div>
             <div class="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
@@ -342,10 +342,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             </div>
         </div>
 
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
-            <div>
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors shadow-2xs">
+            <div class="min-w-0">
                 <span class="text-xs font-semibold text-stone-500 block">Terpakai</span>
-                <p class="text-3xl font-extrabold tracking-tight text-amber-700 mt-2.5">Rp {{ number_format($totalUsedAnggaran, 0, ',', '.') }}</p>
+                <p class="text-xl sm:text-2xl xl:text-3xl font-extrabold tracking-tight text-amber-700 mt-2 truncate">Rp {{ number_format($totalUsedAnggaran, 0, ',', '.') }}</p>
             </div>
             <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
@@ -354,10 +354,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             </div>
         </div>
 
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
-            <div>
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors shadow-2xs">
+            <div class="min-w-0">
                 <span class="text-xs font-semibold text-stone-500 block">Sisa Anggaran</span>
-                <p class="text-3xl font-extrabold tracking-tight text-emerald-700 mt-2.5">Rp {{ number_format($totalRemaining, 0, ',', '.') }}</p>
+                <p class="text-xl sm:text-2xl xl:text-3xl font-extrabold tracking-tight text-emerald-700 mt-2 truncate">Rp {{ number_format($totalRemaining, 0, ',', '.') }}</p>
             </div>
             <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-700 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
@@ -366,10 +366,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             </div>
         </div>
 
-        <div class="bg-[#172620] text-white border border-transparent rounded-2xl p-5 flex items-start justify-between shadow-xs">
-            <div>
+        <div class="bg-[#172620] text-white border border-transparent rounded-2xl p-4 sm:p-5 flex items-start justify-between gap-3 shadow-xs">
+            <div class="min-w-0">
                 <span class="text-xs font-medium text-[#A8B5AF] block">Pembelian Langsung</span>
-                <p class="text-3xl font-extrabold tracking-tight text-[#9EE2C4] mt-2.5">Rp {{ number_format($totalDirectPurchase, 0, ',', '.') }}</p>
+                <p class="text-xl sm:text-2xl xl:text-3xl font-extrabold tracking-tight text-[#9EE2C4] mt-2 truncate">Rp {{ number_format($totalDirectPurchase, 0, ',', '.') }}</p>
             </div>
             <div class="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -392,17 +392,17 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     <!-- Filter & Pencarian -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start">
-            <button type="button" wire:click="setTab('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer {{ $activeTab === 'all' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Semua</button>
-            <button type="button" wire:click="setTab('anggaran')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer {{ $activeTab === 'anggaran' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Anggaran</button>
-            <button type="button" wire:click="setTab('pembelian_langsung')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer {{ $activeTab === 'pembelian_langsung' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Pembelian Langsung</button>
+        <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start overflow-x-auto max-w-full">
+            <button type="button" wire:click="setTab('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'all' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Semua</button>
+            <button type="button" wire:click="setTab('anggaran')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'anggaran' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Anggaran</button>
+            <button type="button" wire:click="setTab('pembelian_langsung')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'pembelian_langsung' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Pembelian Langsung</button>
         </div>
 
         <div class="relative w-full sm:w-72">
             <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
             </svg>
-            <input wire:model.live.debounce.300ms="search" type="text" placeholder="Cari keperluan, peminta, atau tugas..." class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none transition-colors">
+            <input wire:model.live.debounce.300ms="search" type="text" placeholder="Cari keperluan, peminta, atau tugas..." class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none transition-colors">
         </div>
     </div>
 
@@ -510,16 +510,16 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             @keydown.escape.window="closeModal()"
             @click.self="closeModal()"
             style="z-index: 9999;"
-            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
             :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                style="max-height: 88vh;"
+                style="max-height: 90vh;"
                 class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-2xl shadow-2xl flex flex-col my-auto overflow-hidden transition-all duration-200"
                 :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
                 <!-- Header Modal -->
-                <div class="px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 shrink-0">
+                <div class="px-5 sm:px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 shrink-0">
                     <div class="flex items-center gap-3.5">
                         <div class="w-10 h-10 rounded-2xl bg-[#172620] text-[#E5C185] flex items-center justify-center shrink-0 shadow-sm">
                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" /></svg>
@@ -535,17 +535,17 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 </div>
 
                 <!-- Body Modal -->
-                <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+                <div class="p-4 sm:p-6 space-y-4 overflow-y-auto">
                     <!-- Segmented Control Jenis -->
                     <div>
                         <label class="block text-xs font-bold text-stone-800 mb-1.5">Jenis Pencatatan <span class="text-red-500">*</span></label>
                         <div class="relative grid grid-cols-2 p-1 rounded-2xl bg-stone-100/90 border border-stone-200/80">
                             <div class="absolute top-1 bottom-1 w-[calc(50%-0.25rem)] rounded-xl bg-[#172620] shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] pointer-events-none {{ $type === 'pembelian_langsung' ? 'translate-x-[calc(100%+0.25rem)]' : 'translate-x-0' }}"></div>
-                            <button type="button" wire:click="$set('type', 'anggaran')" class="relative z-10 py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors duration-200 cursor-pointer {{ $type === 'anggaran' ? 'text-white' : 'text-stone-600 hover:text-stone-900' }}">
+                            <button type="button" wire:click="$set('type', 'anggaran')" class="relative z-10 py-2 px-3 sm:px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors duration-200 cursor-pointer {{ $type === 'anggaran' ? 'text-white' : 'text-stone-600 hover:text-stone-900' }}">
                                 <span class="w-2 h-2 rounded-full transition-colors duration-200 {{ $type === 'anggaran' ? 'bg-[#9EE2C4]' : 'bg-stone-400' }}"></span>
                                 <span>Anggaran</span>
                             </button>
-                            <button type="button" wire:click="$set('type', 'pembelian_langsung')" class="relative z-10 py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors duration-200 cursor-pointer {{ $type === 'pembelian_langsung' ? 'text-white' : 'text-stone-600 hover:text-stone-900' }}">
+                            <button type="button" wire:click="$set('type', 'pembelian_langsung')" class="relative z-10 py-2 px-3 sm:px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors duration-200 cursor-pointer {{ $type === 'pembelian_langsung' ? 'text-white' : 'text-stone-600 hover:text-stone-900' }}">
                                 <span class="w-2 h-2 rounded-full transition-colors duration-200 {{ $type === 'pembelian_langsung' ? 'bg-[#C89B54]' : 'bg-stone-400' }}"></span>
                                 <span>Pembelian Langsung</span>
                             </button>
@@ -556,7 +556,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                             <label class="block text-xs font-bold text-stone-800 mb-1.5">Keperluan <span class="text-red-500">*</span></label>
-                            <input wire:model="title" type="text" placeholder="Contoh: Belanja komponen prototipe" class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
+                            <input wire:model="title" type="text" placeholder="Contoh: Belanja komponen prototipe" class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
                             @error('title') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
 
@@ -573,7 +573,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 <div class="p-2 border-b border-stone-100 bg-stone-50">
                                     <div class="relative">
                                         <svg class="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
-                                        <input x-ref="pemintaSearch" x-model="search" type="text" placeholder="Cari nama atau inisial..." class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
+                                        <input x-ref="pemintaSearch" x-model="search" type="text" placeholder="Cari nama atau inisial..." class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
                                     </div>
                                 </div>
                                 <ul class="max-h-44 overflow-y-auto divide-y divide-stone-50 text-xs">
@@ -611,7 +611,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 class="relative"
                             >
                                 <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Rp</span>
-                                <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="1.000.000" {{ $type === 'pembelian_langsung' ? 'disabled' : '' }} class="w-full h-10 pl-12 pr-3.5 rounded-xl border border-stone-300/90 bg-white font-mono text-xs font-semibold text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
+                                <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="1.000.000" {{ $type === 'pembelian_langsung' ? 'disabled' : '' }} class="w-full h-10 pl-12 pr-3.5 rounded-xl border border-stone-300/90 bg-white font-mono text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
                             </div>
                             @error('limit_amount') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
@@ -629,7 +629,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 <div class="p-2 border-b border-stone-100 bg-stone-50 flex items-center gap-1.5">
                                     <div class="relative flex-1">
                                         <svg class="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
-                                        <input x-ref="woSearch" x-model="search" type="text" placeholder="Cari kode atau nama tugas..." class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
+                                        <input x-ref="woSearch" x-model="search" type="text" placeholder="Cari kode atau nama tugas..." class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
                                     </div>
                                     <button type="button" x-show="selectedId" @click="clear()" class="h-8 px-2.5 rounded-lg text-[11px] font-semibold text-stone-500 hover:bg-stone-200/70 hover:text-stone-800 cursor-pointer">Reset</button>
                                 </div>
@@ -659,12 +659,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         }"
                         class="p-3.5 rounded-2xl bg-stone-50/90 border border-stone-200/90 space-y-2.5"
                     >
-                        <div class="flex items-center justify-between">
+                        <div class="flex items-center justify-between gap-2">
                             <div>
                                 <label class="text-xs font-extrabold text-stone-900 block">Rincian Item</label>
                                 <span class="text-[11px] text-stone-500">Daftar pengeluaran atau kebutuhan dana</span>
                             </div>
-                            <button type="button" wire:click="addItemRow" class="h-8 px-3 rounded-xl bg-[#172620] hover:bg-[#22362E] active:scale-95 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer">
+                            <button type="button" wire:click="addItemRow" class="h-8 px-3 rounded-xl bg-[#172620] hover:bg-[#22362E] active:scale-95 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer shrink-0">
                                 <span class="text-[#9EE2C4] font-extrabold">+</span>
                                 <span>Tambah Item</span>
                             </button>
@@ -676,7 +676,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                     <div class="flex items-center gap-2">
                                         <span class="w-5 h-5 rounded-md bg-stone-100 text-stone-500 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">{{ $index + 1 }}</span>
                                         <div class="flex-1">
-                                            <input wire:model="items.{{ $index }}.item_name" type="text" placeholder="Nama item" class="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs font-medium text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] transition-colors">
+                                            <input wire:model="items.{{ $index }}.item_name" type="text" placeholder="Nama item" class="w-full h-9 sm:h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-base sm:text-xs font-medium text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] transition-colors">
                                         </div>
                                         @if (count($items) > 1)
                                             <button type="button" wire:click="removeItemRow({{ $index }})" class="group w-8 h-8 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 active:scale-90 flex items-center justify-center transition cursor-pointer shrink-0" title="Hapus baris">
@@ -701,10 +701,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                                 }
                                             }"
                                         >
-                                            <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="Nominal" class="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-white font-mono placeholder:font-sans text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] transition-colors">
+                                            <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="Nominal" class="w-full h-9 sm:h-8 px-2.5 rounded-lg border border-stone-200 bg-white font-mono placeholder:font-sans text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] transition-colors">
                                         </div>
                                         <div>
-                                            <input wire:model="items.{{ $index }}.note" type="text" placeholder="Catatan item (opsional)" class="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-700 placeholder:text-stone-400 outline-none focus:border-[#172620] transition-colors">
+                                            <input wire:model="items.{{ $index }}.note" type="text" placeholder="Catatan item (opsional)" class="w-full h-9 sm:h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-base sm:text-xs text-stone-700 placeholder:text-stone-400 outline-none focus:border-[#172620] transition-colors">
                                         </div>
                                     </div>
                                     @error("items.{$index}.amount") <p class="text-[10px] text-red-600 pl-7">{{ $message }}</p> @enderror
@@ -720,12 +720,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
                     <div>
                         <label class="block text-xs font-bold text-stone-800 mb-1.5">Catatan <span class="text-stone-400 font-normal">(opsional)</span></label>
-                        <textarea wire:model="notes" rows="2" placeholder="Tambahkan keterangan atau informasi pendukung jika ada..." class="w-full p-3 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 resize-none transition-colors"></textarea>
+                        <textarea wire:model="notes" rows="2" placeholder="Tambahkan keterangan atau informasi pendukung jika ada..." class="w-full p-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 resize-none transition-colors"></textarea>
                     </div>
                 </div>
 
                 <!-- Footer Modal -->
-                <div class="px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
+                <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
                     <button type="button" @click="closeModal()" class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-bold text-stone-700 transition cursor-pointer">Batal</button>
                     <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="h-10 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60">
                         <span wire:loading.remove wire:target="save">Simpan Catatan</span>
@@ -752,21 +752,21 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             @keydown.escape.window="closeDetail()"
             @click.self="closeDetail()"
             style="z-index: 9999;"
-            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
             :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                style="max-height: 88vh;"
+                style="max-height: 90vh;"
                 class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col my-auto transition-all duration-200"
                 :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
-                <div class="px-6 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/60 shrink-0">
-                    <div class="space-y-1">
+                <div class="px-5 sm:px-6 py-4 border-b border-stone-100 flex items-center justify-between gap-3 bg-stone-50/60 shrink-0">
+                    <div class="space-y-1 min-w-0">
                         <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $selectedBudget->code }}</span>
-                        <h3 class="text-base font-extrabold text-stone-900">{{ $selectedBudget->title }}</h3>
+                        <h3 class="text-base font-extrabold text-stone-900 truncate">{{ $selectedBudget->title }}</h3>
                         <p class="text-xs text-stone-500">Peminta: <strong class="text-stone-800">{{ $selectedBudget->peminta?->name ?? '—' }}</strong></p>
                         @if ($selectedBudget->workOrder)
-                            <p class="text-xs text-stone-500">Pekerjaan R&amp;D: <a href="{{ route('work-orders.show', $selectedBudget->workOrder) }}" wire:navigate class="font-semibold text-[#172620] hover:underline">{{ $selectedBudget->workOrder->ticket_code }} — {{ $selectedBudget->workOrder->product_name }}</a></p>
+                            <p class="text-xs text-stone-500 truncate">Pekerjaan R&amp;D: <a href="{{ route('work-orders.show', $selectedBudget->workOrder) }}" wire:navigate class="font-semibold text-[#172620] hover:underline">{{ $selectedBudget->workOrder->ticket_code }} — {{ $selectedBudget->workOrder->product_name }}</a></p>
                         @endif
                     </div>
                     <button type="button" @click="closeDetail()" class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-500 hover:text-stone-900 active:scale-90 flex items-center justify-center transition cursor-pointer shrink-0">
@@ -774,19 +774,19 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     </button>
                 </div>
 
-                <div class="p-6 space-y-4 overflow-y-auto">
+                <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
                     @if ($selectedBudget->type === 'anggaran')
-                        <div class="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-center">
-                            <div><span class="text-[11px] text-stone-500 block">Batas</span><span class="font-mono text-xs font-extrabold text-stone-900">Rp {{ number_format($selectedBudget->limit_amount, 0, ',', '.') }}</span></div>
-                            <div><span class="text-[11px] text-stone-500 block">Terpakai</span><span class="font-mono text-xs font-extrabold text-amber-700">Rp {{ number_format($selectedBudget->totalUsed(), 0, ',', '.') }}</span></div>
-                            <div><span class="text-[11px] text-stone-500 block">Sisa</span><span class="font-mono text-xs font-extrabold text-emerald-700">Rp {{ number_format($selectedBudget->limit_amount - $selectedBudget->totalUsed(), 0, ',', '.') }}</span></div>
+                        <div class="grid grid-cols-3 gap-2 sm:gap-3 p-3 sm:p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-center">
+                            <div><span class="text-[11px] text-stone-500 block">Batas</span><span class="font-mono text-[11px] sm:text-xs font-extrabold text-stone-900">Rp {{ number_format($selectedBudget->limit_amount, 0, ',', '.') }}</span></div>
+                            <div><span class="text-[11px] text-stone-500 block">Terpakai</span><span class="font-mono text-[11px] sm:text-xs font-extrabold text-amber-700">Rp {{ number_format($selectedBudget->totalUsed(), 0, ',', '.') }}</span></div>
+                            <div><span class="text-[11px] text-stone-500 block">Sisa</span><span class="font-mono text-[11px] sm:text-xs font-extrabold text-emerald-700">Rp {{ number_format($selectedBudget->limit_amount - $selectedBudget->totalUsed(), 0, ',', '.') }}</span></div>
                         </div>
                     @endif
                     <div class="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden">
                         @foreach ($selectedBudget->items as $item)
                             <div class="p-3 flex items-center justify-between gap-3 text-xs bg-white">
-                                <div>
-                                    <p class="font-bold text-stone-900">{{ $item->item_name }}</p>
+                                <div class="min-w-0">
+                                    <p class="font-bold text-stone-900 truncate">{{ $item->item_name }}</p>
                                     <p class="text-[11px] text-stone-400 font-mono">{{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB @if ($item->note)&middot; <span class="font-sans text-stone-500">{{ $item->note }}</span>@endif</p>
                                 </div>
                                 <span class="font-mono font-bold text-stone-800 shrink-0">Rp {{ number_format($item->amount, 0, ',', '.') }}</span>
@@ -796,7 +796,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     <form wire:submit="addExpenseItem" class="p-3.5 rounded-xl bg-stone-50 border border-stone-200 space-y-2.5">
                         <span class="text-xs font-bold text-stone-800 block">+ Tambah Item</span>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <input wire:model="newItemName" type="text" placeholder="Buat apa" class="h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-xs text-stone-900 outline-none focus:border-[#172620]">
+                            <input wire:model="newItemName" type="text" placeholder="Buat apa" class="h-9 sm:h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620]">
                             <div
                                 x-data="{
                                     display: '',
@@ -812,15 +812,15 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                     }
                                 }"
                             >
-                                <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="Nominal" class="w-full h-8 px-2.5 rounded-lg border border-stone-300 bg-white font-mono placeholder:font-sans text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620]">
+                                <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="Nominal" class="w-full h-9 sm:h-8 px-2.5 rounded-lg border border-stone-300 bg-white font-mono placeholder:font-sans text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620]">
                             </div>
-                            <input wire:model="newItemNote" type="text" placeholder="Catatan" class="h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-xs text-stone-900 outline-none focus:border-[#172620]">
+                            <input wire:model="newItemNote" type="text" placeholder="Catatan" class="h-9 sm:h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620]">
                         </div>
-                        <button type="submit" class="h-8 px-3.5 rounded-lg bg-[#172620] text-white text-xs font-semibold active:scale-95 transition cursor-pointer">Tambah</button>
+                        <button type="submit" class="h-9 sm:h-8 px-3.5 rounded-lg bg-[#172620] text-white text-xs font-semibold active:scale-95 transition cursor-pointer">Tambah</button>
                     </form>
                 </div>
 
-                <div class="px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between shrink-0">
+                <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between shrink-0">
                     <button type="button" wire:click="confirmDelete({{ $selectedBudget->id }})" class="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer">Hapus</button>
                     <button type="button" @click="closeDetail()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-700 active:scale-95 transition cursor-pointer">Tutup</button>
                 </div>
@@ -844,11 +844,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             @keydown.escape.window="closeDelete()"
             @click.self="closeDelete()"
             style="z-index: 9999;"
-            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
             :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                style="max-height: 88vh;"
+                style="max-height: 90vh;"
                 class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto transition-all duration-200"
                 :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >

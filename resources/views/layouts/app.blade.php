@@ -12,6 +12,10 @@
 
     {{-- Animasi Perpindahan Halaman & Progress Bar Livewire --}}
     <style>
+        [x-cloak] {
+            display: none !important;
+        }
+
         @keyframes pageFadeSlideIn {
             from {
                 opacity: 0;
@@ -43,19 +47,21 @@
             this.$nextTick(() => window.dispatchEvent(new Event('sidebar-resized')));
         }
     }"
+    x-on:livewire:navigated.window="sidebarOpen = false"
     class="min-h-screen bg-[#F5F5F3] text-stone-900 antialiased selection:bg-[#172620] selection:text-white"
 >
-    <!-- Backdrop Mobile Sidebar -->
+    <!-- Backdrop Mobile Sidebar (z-index: 40) -->
     <div
+        x-cloak
         x-show="sidebarOpen"
         x-transition.opacity
         @click="sidebarOpen = false"
-        class="fixed inset-0 z-40 bg-stone-950/40 backdrop-blur-xs lg:hidden"
+        style="z-index: 40;"
+        class="fixed inset-0 bg-stone-950/60 lg:hidden"
     ></div>
 
     <div class="flex min-h-screen">
-        <!-- SIDEBAR -->
-        @persist('sidebar')
+        <!-- SIDEBAR (z-index: 50 — di atas backdrop mobile) -->
         @php
             $authUser = auth()->user();
             $isAdmin = ($authUser?->role ?? null) === 'admin'
@@ -66,12 +72,13 @@
                 sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
                 sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
             ]"
-            class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white border-r border-stone-200/90 flex flex-col justify-between transition-all duration-300"
+            style="z-index: 50;"
+            class="fixed lg:sticky top-0 left-0 h-screen w-64 shrink-0 bg-white border-r border-stone-200/90 flex flex-col justify-between transition-all duration-300 shadow-2xl lg:shadow-none"
         >
             <div>
                 <!-- Brand Header -->
                 <div class="h-16 px-4 flex items-center justify-between border-b border-stone-100">
-                    <a href="{{ url('/') }}" wire:navigate class="flex items-center gap-3 min-w-0">
+                    <a href="{{ url('/') }}" @click="sidebarOpen = false" wire:navigate class="flex items-center gap-3 min-w-0">
                         <div class="w-9 h-9 rounded-xl bg-[#13201B] text-[#E5C185] font-mono text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
                             E1
                         </div>
@@ -81,6 +88,19 @@
                         </div>
                     </a>
 
+                    <!-- Tombol Tutup di Mobile -->
+                    <button
+                        type="button"
+                        @click="sidebarOpen = false"
+                        class="lg:hidden w-8 h-8 rounded-lg bg-stone-50 hover:bg-stone-100 border border-stone-200/80 text-stone-500 hover:text-stone-900 flex items-center justify-center transition cursor-pointer"
+                        title="Tutup Menu"
+                    >
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+
+                    <!-- Tombol Collapse di Desktop -->
                     <button
                         type="button"
                         @click="toggleCollapse()"
@@ -225,7 +245,6 @@
                 </div>
             @endauth
         </aside>
-        @endpersist
 
         <!-- KONTEN KANAN -->
         <div class="flex-1 flex flex-col min-w-0 min-h-screen">

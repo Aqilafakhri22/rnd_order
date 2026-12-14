@@ -197,7 +197,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
 
 <div class="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
     <!-- Hero Banner Administrasi -->
-    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
+    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
         <!-- Ambient Glow -->
         <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/20 blur-3xl pointer-events-none"></div>
         <div class="absolute -bottom-20 left-1/3 w-72 h-48 rounded-full bg-[#9EE2C4]/10 blur-3xl pointer-events-none"></div>
@@ -245,17 +245,17 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
     </div>
 
     <!-- Kartu Ringkasan Role -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
         <button
             type="button"
             wire:click="setRoleFilter('all')"
-            class="text-left bg-white border rounded-2xl p-4 transition-all cursor-pointer flex items-center justify-between {{ $roleFilter === 'all' ? 'border-[#172620] ring-2 ring-[#172620]/10 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
+            class="text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'all' ? 'border-[#172620] ring-2 ring-[#172620]/10 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
         >
             <div>
                 <span class="text-[11px] font-semibold text-stone-500 block">Total Akun</span>
-                <span class="text-2xl font-extrabold text-stone-900 mt-0.5 block">{{ $totalUsers }}</span>
+                <span class="text-xl sm:text-2xl font-extrabold text-stone-900 mt-0.5 block">{{ $totalUsers }}</span>
             </div>
-            <div class="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
                 </svg>
@@ -265,13 +265,13 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
         <button
             type="button"
             wire:click="setRoleFilter('admin')"
-            class="text-left bg-white border rounded-2xl p-4 transition-all cursor-pointer flex items-center justify-between {{ $roleFilter === 'admin' ? 'border-[#C89B54] ring-2 ring-[#C89B54]/20 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
+            class="text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'admin' ? 'border-[#C89B54] ring-2 ring-[#C89B54]/20 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
         >
             <div>
                 <span class="text-[11px] font-semibold text-stone-500 block">Administrator</span>
-                <span class="text-2xl font-extrabold text-stone-900 mt-0.5 block">{{ $totalAdmin }}</span>
+                <span class="text-xl sm:text-2xl font-extrabold text-stone-900 mt-0.5 block">{{ $totalAdmin }}</span>
             </div>
-            <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200/70 text-[#9A6F26] flex items-center justify-center shrink-0">
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-50 border border-amber-200/70 text-[#9A6F26] flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" />
                 </svg>
@@ -281,13 +281,13 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
         <button
             type="button"
             wire:click="setRoleFilter('rnd')"
-            class="text-left bg-white border rounded-2xl p-4 transition-all cursor-pointer flex items-center justify-between {{ $roleFilter === 'rnd' ? 'border-emerald-500 ring-2 ring-emerald-500/15 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
+            class="text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'rnd' ? 'border-emerald-500 ring-2 ring-emerald-500/15 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
         >
             <div>
                 <span class="text-[11px] font-semibold text-stone-500 block">Tim R&amp;D</span>
-                <span class="text-2xl font-extrabold text-stone-900 mt-0.5 block">{{ $totalRnd }}</span>
+                <span class="text-xl sm:text-2xl font-extrabold text-stone-900 mt-0.5 block">{{ $totalRnd }}</span>
             </div>
-            <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center shrink-0">
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 0 1-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 0 1 4.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0 1 12 15a9.065 9.065 0 0 0-6.23-.693L5 14.5m14.8.8 1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0 1 12 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
                 </svg>
@@ -297,13 +297,13 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
         <button
             type="button"
             wire:click="setRoleFilter('qc')"
-            class="text-left bg-white border rounded-2xl p-4 transition-all cursor-pointer flex items-center justify-between {{ $roleFilter === 'qc' ? 'border-sky-500 ring-2 ring-sky-500/15 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
+            class="text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'qc' ? 'border-sky-500 ring-2 ring-sky-500/15 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
         >
             <div>
                 <span class="text-[11px] font-semibold text-stone-500 block">QC &amp; Produksi</span>
-                <span class="text-2xl font-extrabold text-stone-900 mt-0.5 block">{{ $totalOther }}</span>
+                <span class="text-xl sm:text-2xl font-extrabold text-stone-900 mt-0.5 block">{{ $totalOther }}</span>
             </div>
-            <div class="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200/70 text-sky-700 flex items-center justify-center shrink-0">
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-sky-50 border border-sky-200/70 text-sky-700 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 0 0 4.486-6.336l-3.276 3.277a3.004 3.004 0 0 1-2.25-2.25l3.276-3.276a4.5 4.5 0 0 0-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437 1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008v-.008Z" />
                 </svg>
@@ -346,7 +346,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                 wire:model.live.debounce.300ms="search"
                 type="text"
                 placeholder="Cari nama, email, atau role..."
-                class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none shadow-2xs"
+                class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none shadow-2xs"
             >
         </div>
 
@@ -398,7 +398,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                         @endphp
 
                         <tr wire:key="user-{{ $user->id }}" class="hover:bg-stone-50/80 transition">
-                            <td class="py-3 px-4 font-bold text-stone-900">
+                            <td class="py-3 px-4 font-bold text-stone-900 whitespace-nowrap">
                                 <div class="flex items-center gap-3">
                                     <span class="w-8 h-8 rounded-full font-extrabold text-xs flex items-center justify-center shrink-0 {{ $avatarStyle }}">
                                         {{ strtoupper(substr($user->name, 0, 1)) }}
@@ -413,14 +413,14 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                                     </div>
                                 </div>
                             </td>
-                            <td class="py-3 px-4 text-stone-600 font-mono">{{ $user->email }}</td>
-                            <td class="py-3 px-4">
+                            <td class="py-3 px-4 text-stone-600 font-mono whitespace-nowrap">{{ $user->email }}</td>
+                            <td class="py-3 px-4 whitespace-nowrap">
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border {{ $badgeStyle }}">
                                     <span class="w-1.5 h-1.5 rounded-full bg-current opacity-75"></span>
                                     {{ method_exists($user, 'roleLabel') ? $user->roleLabel() : $roleName }}
                                 </span>
                             </td>
-                            <td class="py-3 px-4 text-right space-x-2">
+                            <td class="py-3 px-4 text-right space-x-2 whitespace-nowrap">
                                 <button
                                     type="button"
                                     wire:click="openEditModal({{ $user->id }})"
@@ -473,16 +473,16 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
             @keydown.escape.window="closeModal()"
             @click.self="closeModal()"
             style="z-index: 9999;"
-            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
             :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                style="max-height: 88vh;"
-                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-lg shadow-2xl overflow-y-auto my-auto transition-all duration-200"
+                style="max-height: 90vh;"
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-lg shadow-2xl flex flex-col overflow-hidden my-auto transition-all duration-200"
                 :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
                 <!-- Header Modal -->
-                <div class="px-6 py-5 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 rounded-t-3xl">
+                <div class="px-5 sm:px-6 py-4 sm:py-5 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 shrink-0">
                     <div class="flex items-center gap-3.5">
                         <div class="w-10 h-10 rounded-2xl bg-[#172620] text-[#E5C185] flex items-center justify-center shrink-0 shadow-sm">
                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
@@ -512,139 +512,141 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                 </div>
 
                 <!-- Body Form -->
-                <form wire:submit="save" autocomplete="off" class="p-6 space-y-4">
-                    <!-- Nama Lengkap -->
-                    <div>
-                        <label class="block text-xs font-bold text-stone-800 mb-1.5">
-                            Nama Lengkap <span class="text-red-500">*</span>
-                        </label>
-                        <input
-                            wire:model="name"
-                            type="text"
-                            placeholder="Nama Lengkap"
-                            class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
-                        >
-                        @error('name') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-                    </div>
-
-                    <!-- Email -->
-                    <div>
-                        <label class="block text-xs font-bold text-stone-800 mb-1.5">
-                            Email <span class="text-red-500">*</span>
-                        </label>
-                        <input
-                            wire:model="email"
-                            type="email"
-                            autocomplete="new-email"
-                            placeholder="Email"
-                            class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
-                        >
-                        @error('email') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-                    </div>
-
-                    <!-- Custom Dropdown Role / Hak Akses -->
-                    <div
-                        class="relative"
-                        x-data="{
-                            open: false,
-                            selected: @entangle('role'),
-                            roles: [
-                                { value: 'admin', label: 'Administrator', desc: 'Akses penuh seluruh fitur & pengaturan tim', badge: 'bg-amber-50 text-[#8A5F1B] border-amber-300/80' },
-                                { value: 'rnd', label: 'Tim R&D', desc: 'Kelola pekerjaan riset, prototipe & anggaran', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-                                { value: 'qc', label: 'Quality Control (QC)', desc: 'Pemeriksaan standar kualitas & kelayakan', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
-                                { value: 'staff', label: 'Staff / Produksi', desc: 'Akses operasional & pembaruan progres kerja', badge: 'bg-stone-100 text-stone-700 border-stone-200' },
-                            ],
-                            get currentRole() {
-                                return this.roles.find(r => r.value === this.selected) || this.roles[1];
-                            },
-                            choose(val) {
-                                this.selected = val;
-                                this.open = false;
-                            }
-                        }"
-                        @click.outside="open = false"
-                    >
-                        <label class="block text-xs font-bold text-stone-800 mb-1.5">
-                            Role / Hak Akses <span class="text-red-500">*</span>
-                        </label>
-
-                        <button
-                            type="button"
-                            @click="open = !open"
-                            class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition cursor-pointer"
-                        >
-                            <span class="flex items-center gap-2 min-w-0">
-                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0" :class="currentRole.badge" x-text="currentRole.label"></span>
-                                <span class="text-stone-500 truncate hidden sm:inline" x-text="currentRole.desc"></span>
-                            </span>
-
-                            <svg class="w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                            </svg>
-                        </button>
-
-                        <div
-                            x-show="open"
-                            x-transition:enter="transition ease-out duration-200"
-                            x-transition:enter-start="opacity-0 -translate-y-1.5 scale-98"
-                            x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                            x-transition:leave="transition ease-in duration-150"
-                            x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                            x-transition:leave-end="opacity-0 -translate-y-1.5 scale-98"
-                            class="absolute left-0 right-0 top-full mt-1.5 bg-white border border-stone-200 rounded-2xl shadow-xl z-50 overflow-hidden divide-y divide-stone-100"
-                        >
-                            <template x-for="item in roles" :key="item.value">
-                                <button
-                                    type="button"
-                                    @click="choose(item.value)"
-                                    class="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-stone-50 transition cursor-pointer"
-                                    :class="selected === item.value ? 'bg-[#172620]/5' : ''"
-                                >
-                                    <div class="min-w-0">
-                                        <span class="text-xs font-bold text-stone-900 block" x-text="item.label"></span>
-                                        <span class="text-[11px] text-stone-500 truncate block mt-0.5" x-text="item.desc"></span>
-                                    </div>
-                                    <span x-show="selected === item.value" class="w-5 h-5 rounded-full bg-[#172620] text-[#9EE2C4] flex items-center justify-center text-[11px] font-bold shrink-0">
-                                        &#10003;
-                                    </span>
-                                </button>
-                            </template>
-                        </div>
-                        @error('role') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-                    </div>
-
-                    <!-- Password -->
-                    <div x-data="{ showPass: false }">
-                        <label class="block text-xs font-bold text-stone-800 mb-1.5">
-                            Password
-                            @if ($editingId)
-                                <span class="text-stone-400 font-normal">(kosongkan jika tidak diubah)</span>
-                            @else
-                                <span class="text-red-500">*</span>
-                            @endif
-                        </label>
-                        <div class="relative">
+                <form wire:submit="save" autocomplete="off" class="flex flex-col flex-1 min-h-0">
+                    <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+                        <!-- Nama Lengkap -->
+                        <div>
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">
+                                Nama Lengkap <span class="text-red-500">*</span>
+                            </label>
                             <input
-                                wire:model="password"
-                                :type="showPass ? 'text' : 'password'"
-                                autocomplete="new-password"
-                                placeholder="Minimal 6 karakter"
-                                class="w-full h-10 pl-3.5 pr-14 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                                wire:model="name"
+                                type="text"
+                                placeholder="Nama Lengkap"
+                                class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
                             >
+                            @error('name') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                        </div>
+
+                        <!-- Email -->
+                        <div>
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">
+                                Email <span class="text-red-500">*</span>
+                            </label>
+                            <input
+                                wire:model="email"
+                                type="email"
+                                autocomplete="new-email"
+                                placeholder="Email"
+                                class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                            >
+                            @error('email') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                        </div>
+
+                        <!-- Custom Dropdown Role / Hak Akses -->
+                        <div
+                            class="relative"
+                            x-data="{
+                                open: false,
+                                selected: @entangle('role'),
+                                roles: [
+                                    { value: 'admin', label: 'Administrator', desc: 'Akses penuh seluruh fitur & pengaturan tim', badge: 'bg-amber-50 text-[#8A5F1B] border-amber-300/80' },
+                                    { value: 'rnd', label: 'Tim R&D', desc: 'Kelola pekerjaan riset, prototipe & anggaran', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+                                    { value: 'qc', label: 'Quality Control (QC)', desc: 'Pemeriksaan standar kualitas & kelayakan', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
+                                    { value: 'staff', label: 'Staff / Produksi', desc: 'Akses operasional & pembaruan progres kerja', badge: 'bg-stone-100 text-stone-700 border-stone-200' },
+                                ],
+                                get currentRole() {
+                                    return this.roles.find(r => r.value === this.selected) || this.roles[1];
+                                },
+                                choose(val) {
+                                    this.selected = val;
+                                    this.open = false;
+                                }
+                            }"
+                            @click.outside="open = false"
+                        >
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">
+                                Role / Hak Akses <span class="text-red-500">*</span>
+                            </label>
+
                             <button
                                 type="button"
-                                @click="showPass = !showPass"
-                                tabindex="-1"
-                                class="absolute inset-y-0 right-0 px-3.5 text-[11px] font-semibold text-stone-500 hover:text-stone-900 transition cursor-pointer"
+                                @click="open = !open"
+                                class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition cursor-pointer"
                             >
-                                <span x-text="showPass ? 'Tutup' : 'Lihat'"></span>
+                                <span class="flex items-center gap-2 min-w-0">
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0" :class="currentRole.badge" x-text="currentRole.label"></span>
+                                    <span class="text-stone-500 truncate hidden sm:inline" x-text="currentRole.desc"></span>
+                                </span>
+
+                                <svg class="w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                                </svg>
                             </button>
+
+                            <div
+                                x-show="open"
+                                x-transition:enter="transition ease-out duration-200"
+                                x-transition:enter-start="opacity-0 -translate-y-1.5 scale-98"
+                                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                                x-transition:leave="transition ease-in duration-150"
+                                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                                x-transition:leave-end="opacity-0 -translate-y-1.5 scale-98"
+                                class="mt-1.5 bg-white border border-stone-200 rounded-2xl shadow-lg overflow-hidden divide-y divide-stone-100"
+                            >
+                                <template x-for="item in roles" :key="item.value">
+                                    <button
+                                        type="button"
+                                        @click="choose(item.value)"
+                                        class="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-stone-50 transition cursor-pointer"
+                                        :class="selected === item.value ? 'bg-[#172620]/5' : ''"
+                                    >
+                                        <div class="min-w-0">
+                                            <span class="text-xs font-bold text-stone-900 block" x-text="item.label"></span>
+                                            <span class="text-[11px] text-stone-500 truncate block mt-0.5" x-text="item.desc"></span>
+                                        </div>
+                                        <span x-show="selected === item.value" class="w-5 h-5 rounded-full bg-[#172620] text-[#9EE2C4] flex items-center justify-center text-[11px] font-bold shrink-0">
+                                            &#10003;
+                                        </span>
+                                    </button>
+                                </template>
+                            </div>
+                            @error('role') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
-                        @error('password') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+
+                        <!-- Password -->
+                        <div x-data="{ showPass: false }">
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">
+                                Password
+                                @if ($editingId)
+                                    <span class="text-stone-400 font-normal">(kosongkan jika tidak diubah)</span>
+                                @else
+                                    <span class="text-red-500">*</span>
+                                @endif
+                            </label>
+                            <div class="relative">
+                                <input
+                                    wire:model="password"
+                                    :type="showPass ? 'text' : 'password'"
+                                    autocomplete="new-password"
+                                    placeholder="Minimal 6 karakter"
+                                    class="w-full h-10 pl-3.5 pr-14 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                                >
+                                <button
+                                    type="button"
+                                    @click="showPass = !showPass"
+                                    tabindex="-1"
+                                    class="absolute inset-y-0 right-0 px-3.5 text-[11px] font-semibold text-stone-500 hover:text-stone-900 transition cursor-pointer"
+                                >
+                                    <span x-text="showPass ? 'Tutup' : 'Lihat'"></span>
+                                </button>
+                            </div>
+                            @error('password') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                        </div>
                     </div>
 
-                    <!-- Footer Modal -->
-                    <div class="pt-4 flex items-center justify-end gap-2.5 border-t border-stone-100">
+                    <!-- Footer Modal (Selalu Terlihat) -->
+                    <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
                         <button
                             type="button"
                             @click="closeModal()"
@@ -685,11 +687,11 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
             @keydown.escape.window="closeDelete()"
             @click.self="closeDelete()"
             style="z-index: 9999;"
-            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
             :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                style="max-height: 88vh;"
+                style="max-height: 90vh;"
                 class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto transition-all duration-200"
                 :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
