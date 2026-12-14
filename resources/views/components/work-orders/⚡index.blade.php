@@ -122,7 +122,13 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
     public function with(): array
     {
         $workOrders = WorkOrder::with(['peminta', 'pic'])
-            ->when($this->statusFilter !== 'all', fn ($q) => $q->where('status', $this->statusFilter))
+            ->when($this->statusFilter !== 'all', function ($q) {
+                if ($this->statusFilter === 'prototyping') {
+                    return $q->whereIn('status', ['prototyping', 'approval', 'production', 'qc']);
+                }
+
+                return $q->where('status', $this->statusFilter);
+            })
             ->when($this->search, function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('ticket_code', 'like', "%{$this->search}%")
@@ -153,6 +159,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             'pendingCount' => WorkOrder::where('status', 'draft')->count(),
             'progressCount' => WorkOrder::whereIn('status', ['prototyping', 'approval', 'production', 'qc'])->count(),
             'doneCount' => WorkOrder::where('status', 'completed')->count(),
+            'cancelledCount' => WorkOrder::where('status', 'cancelled')->count(),
         ];
     }
 };
@@ -197,25 +204,30 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
     </div>
 
     <!-- Ringkasan Status -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-4">
-            <span class="text-[11px] font-semibold text-stone-500 block">Total Pekerjaan</span>
-            <span class="text-lg font-extrabold font-mono text-stone-900 mt-1 block">{{ $totalCount }}</span>
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs">
+            <span class="text-xs font-semibold text-stone-500 block">Total Pekerjaan</span>
+            <p class="text-3xl font-extrabold tracking-tight text-stone-900 mt-2.5">{{ $totalCount }}</p>
         </div>
 
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-4">
-            <span class="text-[11px] font-semibold text-stone-500 block">Menunggu</span>
-            <span class="text-lg font-extrabold font-mono text-amber-700 mt-1 block">{{ $pendingCount }}</span>
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs">
+            <span class="text-xs font-semibold text-stone-500 block">Menunggu</span>
+            <p class="text-3xl font-extrabold tracking-tight text-amber-700 mt-2.5">{{ $pendingCount }}</p>
         </div>
 
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-4">
-            <span class="text-[11px] font-semibold text-stone-500 block">Dikerjakan</span>
-            <span class="text-lg font-extrabold font-mono text-sky-700 mt-1 block">{{ $progressCount }}</span>
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs">
+            <span class="text-xs font-semibold text-stone-500 block">Dikerjakan</span>
+            <p class="text-3xl font-extrabold tracking-tight text-sky-700 mt-2.5">{{ $progressCount }}</p>
         </div>
 
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-4">
-            <span class="text-[11px] font-semibold text-stone-500 block">Selesai</span>
-            <span class="text-lg font-extrabold font-mono text-emerald-700 mt-1 block">{{ $doneCount }}</span>
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs">
+            <span class="text-xs font-semibold text-stone-500 block">Selesai</span>
+            <p class="text-3xl font-extrabold tracking-tight text-emerald-700 mt-2.5">{{ $doneCount }}</p>
+        </div>
+
+        <div class="col-span-2 sm:col-span-1 bg-white border border-red-200/80 rounded-2xl p-5 shadow-2xs">
+            <span class="text-xs font-semibold text-red-500 block">Dibatalkan</span>
+            <p class="text-3xl font-extrabold tracking-tight text-red-600 mt-2.5">{{ $cancelledCount }}</p>
         </div>
     </div>
 
@@ -273,6 +285,13 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                 class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer {{ $statusFilter === 'completed' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600' }}"
             >
                 Selesai
+            </button>
+            <button
+                type="button"
+                wire:click="setStatusFilter('cancelled')"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer {{ $statusFilter === 'cancelled' ? 'bg-white text-red-600 shadow-2xs' : 'text-stone-600' }}"
+            >
+                Dibatalkan
             </button>
         </div>
 
@@ -391,6 +410,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
     <!-- MODAL BUAT PEKERJAAN R&D DENGAN ANIMASI SMOOTH & TANPA OUTER SCROLLBAR -->
     @if ($showModal)
+        @teleport('body')
         <div
             x-data="{
                 closing: false,
@@ -405,11 +425,11 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             @keydown.escape.window="closeModal()"
             @click.self="closeModal()"
             :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-hidden"
+            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 backdrop-blur-xs p-4 overflow-y-auto"
         >
             <div
                 :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
-                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.35)] overflow-visible"
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.35)] overflow-visible my-auto"
             >
                 <!-- Header Modal -->
                 <div class="px-6 py-5 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-emerald-50/40 rounded-t-3xl">
@@ -701,10 +721,12 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                 </form>
             </div>
         </div>
+        @endteleport
     @endif
 
     <!-- MODAL KONFIRMASI HAPUS DENGAN ANIMASI SMOOTH & TANPA OUTER SCROLLBAR -->
     @if ($showDeleteModal)
+        @teleport('body')
         <div
             x-data="{
                 closing: false,
@@ -719,11 +741,11 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             @keydown.escape.window="closeDelete()"
             @click.self="closeDelete()"
             :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-hidden"
+            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 backdrop-blur-xs p-4 overflow-y-auto"
         >
             <div
                 :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
-                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto"
             >
                 <div class="p-6 text-center space-y-2.5">
                     <div class="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center mx-auto">
@@ -756,5 +778,6 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                 </div>
             </div>
         </div>
+        @endteleport
     @endif
 </div>

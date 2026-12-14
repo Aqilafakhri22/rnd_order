@@ -184,7 +184,9 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     public function addExpenseItem(): void
     {
-        if (! $this->selectedBudget) return;
+        if (! $this->selectedBudget) {
+            return;
+        }
 
         $this->newItemAmount = (int) preg_replace('/[^0-9]/', '', (string) $this->newItemAmount);
 
@@ -227,7 +229,9 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     public function executeDelete(): void
     {
-        if (! $this->deletingId) return;
+        if (! $this->deletingId) {
+            return;
+        }
 
         $budget = Budget::findOrFail($this->deletingId);
         $code = $budget->code;
@@ -297,19 +301,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 };
 ?>
 
-<div
-    x-data="{ 
-        anyModalOpen: @js($showModal || $showDetailModal || $showDeleteModal),
-        init() {
-            this.$watch('anyModalOpen', value => {
-                document.documentElement.classList.toggle('overflow-hidden', value);
-                document.body.classList.toggle('overflow-hidden', value);
-            });
-        }
-    }"
-    x-effect="anyModalOpen = @js($showModal || $showDetailModal || $showDeleteModal)"
-    class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5"
->
+<div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
     <!-- Hero Banner -->
     <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
         <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/20 blur-3xl pointer-events-none"></div>
@@ -338,7 +330,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     <!-- Ringkasan Dana -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
             <div>
                 <span class="text-xs font-semibold text-stone-500 block">Total Anggaran</span>
                 <p class="text-3xl font-extrabold tracking-tight text-stone-900 mt-2.5">Rp {{ number_format($totalLimit, 0, ',', '.') }}</p>
@@ -350,7 +342,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             </div>
         </div>
 
-        <div class="bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
             <div>
                 <span class="text-xs font-semibold text-stone-500 block">Terpakai</span>
                 <p class="text-3xl font-extrabold tracking-tight text-amber-700 mt-2.5">Rp {{ number_format($totalUsedAnggaran, 0, ',', '.') }}</p>
@@ -362,7 +354,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             </div>
         </div>
 
-        <div class="bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between transition-colors shadow-2xs">
             <div>
                 <span class="text-xs font-semibold text-stone-500 block">Sisa Anggaran</span>
                 <p class="text-3xl font-extrabold tracking-tight text-emerald-700 mt-2.5">Rp {{ number_format($totalRemaining, 0, ',', '.') }}</p>
@@ -505,11 +497,27 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     <!-- MODAL FORM -->
     @if ($showModal)
-        <div x-data="{ closing: false, closeModal() { if (this.closing) return; this.closing = true; setTimeout(() => { $wire.set('showModal', false); }, 210); } }" @keydown.escape.window="closeModal()" @click.self="closeModal()" :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'" class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-hidden">
-            <div :class="closing ? 'modal-card-leave' : 'modal-card-enter'" class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-2xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.35)] flex flex-col max-h-[90vh]">
-                
+        @teleport('body')
+        <div
+            x-data="{
+                closing: false,
+                closeModal() {
+                    if (this.closing) return;
+                    this.closing = true;
+                    setTimeout(() => { $wire.set('showModal', false); }, 210);
+                }
+            }"
+            @keydown.escape.window="closeModal()"
+            @click.self="closeModal()"
+            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            :class="closing ? 'opacity-0' : 'opacity-100'"
+        >
+            <div
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-2xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.4)] flex flex-col max-h-[88vh] my-auto overflow-hidden transition-all duration-200"
+                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
+            >
                 <!-- Header Modal -->
-                <div class="px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 rounded-t-3xl shrink-0">
+                <div class="px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 shrink-0">
                     <div class="flex items-center gap-3.5">
                         <div class="w-10 h-10 rounded-2xl bg-[#172620] text-[#E5C185] flex items-center justify-center shrink-0 shadow-sm">
                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" /></svg>
@@ -525,8 +533,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 </div>
 
                 <!-- Body Modal -->
-                <div class="p-5 sm:p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
-                    
+                <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
                     <!-- Segmented Control Jenis -->
                     <div>
                         <label class="block text-xs font-bold text-stone-800 mb-1.5">Jenis Pencatatan <span class="text-red-500">*</span></label>
@@ -547,13 +554,13 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                             <label class="block text-xs font-bold text-stone-800 mb-1.5">Keperluan <span class="text-red-500">*</span></label>
-                            <input wire:model="title" type="text" placeholder="Contoh: Belanja komponen prototipe" class="w-full h-9.5 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
+                            <input wire:model="title" type="text" placeholder="Contoh: Belanja komponen prototipe" class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
                             @error('title') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
 
                         <div class="relative" x-data="{ open: false, search: '', selectedId: @entangle('peminta_id'), options: @js($karyawanOptions), get selectedItem() { return this.options.find(o => Number(o.id) === Number(this.selectedId)) || null; }, get filtered() { const q = this.search.trim().toLowerCase(); if (!q) return this.options; return this.options.filter(o => o.name.toLowerCase().includes(q) || o.inisial.toLowerCase().includes(q)); }, choose(opt) { this.selectedId = opt.id; this.search = ''; this.open = false; } }" @click.outside="open = false">
                             <label class="block text-xs font-bold text-stone-800 mb-1.5">Peminta <span class="text-red-500">*</span></label>
-                            <button type="button" @click="open = !open; $nextTick(() => { if (open) $refs.pemintaSearch?.focus() })" class="w-full h-9.5 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition-colors cursor-pointer">
+                            <button type="button" @click="open = !open; $nextTick(() => { if (open) $refs.pemintaSearch?.focus() })" class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition-colors cursor-pointer">
                                 <template x-if="selectedItem">
                                     <span class="flex items-center gap-2 min-w-0"><span class="px-1.5 py-0.5 rounded-md bg-[#172620]/10 font-mono text-[10px] font-bold text-[#172620] shrink-0" x-text="selectedItem.inisial"></span><span class="truncate font-semibold text-stone-900" x-text="selectedItem.name"></span></span>
                                 </template>
@@ -567,7 +574,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                         <input x-ref="pemintaSearch" x-model="search" type="text" placeholder="Cari nama atau inisial..." class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
                                     </div>
                                 </div>
-                                <ul class="max-h-44 overflow-y-auto custom-scrollbar divide-y divide-stone-50 text-xs">
+                                <ul class="max-h-44 overflow-y-auto divide-y divide-stone-50 text-xs">
                                     <template x-for="opt in filtered" :key="opt.id">
                                         <li><button type="button" @click="choose(opt)" class="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 hover:bg-stone-100/80 transition cursor-pointer" :class="Number(selectedId) === Number(opt.id) ? 'bg-[#172620]/8 text-[#172620] font-bold' : 'text-stone-700'">
                                             <div class="flex items-center gap-2 min-w-0"><span class="px-1.5 py-0.5 rounded bg-stone-100 font-mono text-[10px] font-bold text-stone-700 shrink-0" x-text="opt.inisial"></span><span class="truncate" x-text="opt.name"></span></div>
@@ -602,14 +609,14 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 class="relative"
                             >
                                 <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Rp</span>
-                                <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="1.000.000" {{ $type === 'pembelian_langsung' ? 'disabled' : '' }} class="w-full h-9.5 pl-12 pr-3.5 rounded-xl border border-stone-300/90 bg-white font-mono text-xs font-semibold text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
+                                <input type="text" inputmode="numeric" x-model="display" @input="onInput($event)" placeholder="1.000.000" {{ $type === 'pembelian_langsung' ? 'disabled' : '' }} class="w-full h-10 pl-12 pr-3.5 rounded-xl border border-stone-300/90 bg-white font-mono text-xs font-semibold text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
                             </div>
                             @error('limit_amount') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
 
                         <div class="relative" x-data="{ open: false, search: '', selectedId: @entangle('work_order_id'), options: @js($workOrderOptions), get selectedItem() { return this.options.find(o => Number(o.id) === Number(this.selectedId)) || null; }, get filtered() { const q = this.search.trim().toLowerCase(); if (!q) return this.options; return this.options.filter(o => o.code.toLowerCase().includes(q) || o.name.toLowerCase().includes(q)); }, choose(opt) { this.selectedId = opt.id; this.search = ''; this.open = false; }, clear() { this.selectedId = null; this.search = ''; this.open = false; } }" @click.outside="open = false">
                             <label class="block text-xs font-bold text-stone-800 mb-1.5">Pekerjaan R&amp;D <span class="text-stone-400 font-normal">(opsional)</span></label>
-                            <button type="button" @click="open = !open; $nextTick(() => { if (open) $refs.woSearch?.focus() })" class="w-full h-9.5 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition-colors cursor-pointer">
+                            <button type="button" @click="open = !open; $nextTick(() => { if (open) $refs.woSearch?.focus() })" class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition-colors cursor-pointer">
                                 <template x-if="selectedItem">
                                     <span class="flex items-center gap-2 min-w-0"><span class="font-mono text-[10px] font-bold text-[#9A6F26] bg-amber-50 border border-amber-200/70 px-1.5 py-0.5 rounded shrink-0" x-text="selectedItem.code"></span><span class="truncate font-semibold text-stone-900" x-text="selectedItem.name"></span></span>
                                 </template>
@@ -624,7 +631,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                     </div>
                                     <button type="button" x-show="selectedId" @click="clear()" class="h-8 px-2.5 rounded-lg text-[11px] font-semibold text-stone-500 hover:bg-stone-200/70 hover:text-stone-800 cursor-pointer">Reset</button>
                                 </div>
-                                <ul class="max-h-40 overflow-y-auto custom-scrollbar divide-y divide-stone-50 text-xs">
+                                <ul class="max-h-40 overflow-y-auto divide-y divide-stone-50 text-xs">
                                     <template x-for="opt in filtered" :key="opt.id">
                                         <li><button type="button" @click="choose(opt)" class="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 hover:bg-stone-100/80 transition cursor-pointer" :class="Number(selectedId) === Number(opt.id) ? 'bg-[#172620]/8 text-[#172620] font-bold' : 'text-stone-700'">
                                             <div class="flex items-center gap-2 min-w-0"><span class="font-mono text-[10px] font-bold text-[#9A6F26] shrink-0" x-text="opt.code"></span><span class="truncate" x-text="opt.name"></span></div>
@@ -661,9 +668,9 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             </button>
                         </div>
 
-                        <div class="space-y-2 max-h-44 overflow-y-auto custom-scrollbar pr-0.5">
+                        <div class="space-y-2 max-h-44 overflow-y-auto pr-0.5">
                             @foreach ($items as $index => $row)
-                                <div wire:key="item-row-{{ $type }}-{{ $index }}" class="item-row-enter bg-white p-2.5 rounded-xl border border-stone-200/90 shadow-2xs space-y-2">
+                                <div wire:key="item-row-{{ $type }}-{{ $index }}" class="bg-white p-2.5 rounded-xl border border-stone-200/90 shadow-2xs space-y-2">
                                     <div class="flex items-center gap-2">
                                         <span class="w-5 h-5 rounded-md bg-stone-100 text-stone-500 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">{{ $index + 1 }}</span>
                                         <div class="flex-1">
@@ -713,25 +720,42 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         <label class="block text-xs font-bold text-stone-800 mb-1.5">Catatan <span class="text-stone-400 font-normal">(opsional)</span></label>
                         <textarea wire:model="notes" rows="2" placeholder="Tambahkan keterangan atau informasi pendukung jika ada..." class="w-full p-3 rounded-xl border border-stone-300/90 bg-white text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 resize-none transition-colors"></textarea>
                     </div>
-
                 </div>
 
                 <!-- Footer Modal -->
-                <div class="px-6 py-3.5 bg-stone-50 border-t border-stone-100 flex items-center justify-end gap-2.5 rounded-b-3xl shrink-0">
-                    <button type="button" @click="closeModal()" class="h-9.5 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 active:scale-95 text-xs font-bold text-stone-700 transition cursor-pointer">Batal</button>
-                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="h-9.5 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60">
+                <div class="px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
+                    <button type="button" @click="closeModal()" class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-bold text-stone-700 transition cursor-pointer">Batal</button>
+                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="h-10 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60">
                         <span wire:loading.remove wire:target="save">Simpan Catatan</span>
                         <span wire:loading wire:target="save">Menyimpan...</span>
                     </button>
                 </div>
             </div>
         </div>
+        @endteleport
     @endif
 
     <!-- MODAL DETAIL -->
     @if ($showDetailModal && $selectedBudget)
-        <div x-data="{ closing: false, closeDetail() { if (this.closing) return; this.closing = true; setTimeout(() => { $wire.set('showDetailModal', false); }, 210); } }" @keydown.escape.window="closeDetail()" @click.self="closeDetail()" :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'" class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/55 p-4 overflow-hidden">
-            <div :class="closing ? 'modal-card-leave' : 'modal-card-enter'" class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        @teleport('body')
+        <div
+            x-data="{
+                closing: false,
+                closeDetail() {
+                    if (this.closing) return;
+                    this.closing = true;
+                    setTimeout(() => { $wire.set('showDetailModal', false); }, 210);
+                }
+            }"
+            @keydown.escape.window="closeDetail()"
+            @click.self="closeDetail()"
+            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            :class="closing ? 'opacity-0' : 'opacity-100'"
+        >
+            <div
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] my-auto transition-all duration-200"
+                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
+            >
                 <div class="px-6 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/60 shrink-0">
                     <div class="space-y-1">
                         <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $selectedBudget->code }}</span>
@@ -741,10 +765,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             <p class="text-xs text-stone-500">Pekerjaan R&amp;D: <a href="{{ route('work-orders.show', $selectedBudget->workOrder) }}" wire:navigate class="font-semibold text-[#172620] hover:underline">{{ $selectedBudget->workOrder->ticket_code }} — {{ $selectedBudget->workOrder->product_name }}</a></p>
                         @endif
                     </div>
-                    <button type="button" @click="closeDetail()" class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-500 hover:text-stone-900 active:scale-90 flex items-center justify-center transition cursor-pointer shrink-0"><svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>
+                    <button type="button" @click="closeDetail()" class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-500 hover:text-stone-900 active:scale-90 flex items-center justify-center transition cursor-pointer shrink-0">
+                        <svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                    </button>
                 </div>
-                
-                <div class="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
+
+                <div class="p-6 space-y-4 overflow-y-auto">
                     @if ($selectedBudget->type === 'anggaran')
                         <div class="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-center">
                             <div><span class="text-[11px] text-stone-500 block">Batas</span><span class="font-mono text-xs font-extrabold text-stone-900">Rp {{ number_format($selectedBudget->limit_amount, 0, ',', '.') }}</span></div>
@@ -789,19 +815,37 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         <button type="submit" class="h-8 px-3.5 rounded-lg bg-[#172620] text-white text-xs font-semibold active:scale-95 transition cursor-pointer">Tambah</button>
                     </form>
                 </div>
-                
-                <div class="px-6 py-3 bg-stone-50 border-t border-stone-100 flex items-center justify-between shrink-0">
+
+                <div class="px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between shrink-0">
                     <button type="button" wire:click="confirmDelete({{ $selectedBudget->id }})" class="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer">Hapus</button>
-                    <button type="button" @click="closeDetail()" class="h-8 px-4 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-stone-700 active:scale-95 transition cursor-pointer">Tutup</button>
+                    <button type="button" @click="closeDetail()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-700 active:scale-95 transition cursor-pointer">Tutup</button>
                 </div>
             </div>
         </div>
+        @endteleport
     @endif
 
     <!-- MODAL KONFIRMASI HAPUS -->
     @if ($showDeleteModal)
-        <div x-data="{ closing: false, closeDelete() { if (this.closing) return; this.closing = true; setTimeout(() => { $wire.set('showDeleteModal', false); }, 210); } }" @keydown.escape.window="closeDelete()" @click.self="closeDelete()" :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'" class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-hidden">
-            <div :class="closing ? 'modal-card-leave' : 'modal-card-enter'" class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden">
+        @teleport('body')
+        <div
+            x-data="{
+                closing: false,
+                closeDelete() {
+                    if (this.closing) return;
+                    this.closing = true;
+                    setTimeout(() => { $wire.set('showDeleteModal', false); }, 210);
+                }
+            }"
+            @keydown.escape.window="closeDelete()"
+            @click.self="closeDelete()"
+            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            :class="closing ? 'opacity-0' : 'opacity-100'"
+        >
+            <div
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto transition-all duration-200"
+                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
+            >
                 <div class="p-6 text-center space-y-2.5">
                     <div class="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center mx-auto">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
@@ -809,18 +853,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     <h3 class="text-base font-extrabold text-stone-900">Hapus Catatan Ini?</h3>
                     <p class="text-xs text-stone-500 leading-relaxed"><span class="font-mono font-bold text-stone-800">{{ $deletingCode }}</span> — {{ $deletingTitle }} akan dihapus permanen beserta seluruh rincian itemnya.</p>
                 </div>
-                <div class="px-6 py-3.5 bg-stone-50 border-t border-stone-100 flex items-center justify-end gap-2">
-                    <button type="button" @click="closeDelete()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 active:scale-95 text-xs font-semibold text-stone-700 transition cursor-pointer">Batal</button>
+                <div class="px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2">
+                    <button type="button" @click="closeDelete()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-semibold text-stone-700 transition cursor-pointer">Batal</button>
                     <button type="button" wire:click="executeDelete" class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer">Ya, Hapus</button>
                 </div>
             </div>
         </div>
+        @endteleport
     @endif
 </div>
-
-<style>
-    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-    .custom-scrollbar::-webkit-scrollbar-thumb { background: #e7e5e4; border-radius: 10px; }
-    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #d6d3d1; }
-</style>

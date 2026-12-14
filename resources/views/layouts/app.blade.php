@@ -9,6 +9,29 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
+
+    {{-- Animasi Perpindahan Halaman & Progress Bar Livewire --}}
+    <style>
+        @keyframes pageFadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .page-transition {
+            animation: pageFadeSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        /* Warna garis loading tipis di atas layar sesuai tema E-ONE */
+        :root {
+            --livewire-progress-bar-color: #C89B54;
+        }
+    </style>
 </head>
 <body
     x-data="{
@@ -264,7 +287,9 @@
 
             <!-- MAIN CONTENT -->
             <main class="flex-1 bg-[#F5F5F3]">
-                {{ $slot }}
+                <div class="page-transition">
+                    {{ $slot }}
+                </div>
             </main>
         </div>
     </div>
