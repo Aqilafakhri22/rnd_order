@@ -509,11 +509,13 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             }"
             @keydown.escape.window="closeModal()"
             @click.self="closeModal()"
-            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            style="z-index: 9999;"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
             :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-2xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.4)] flex flex-col max-h-[88vh] my-auto overflow-hidden transition-all duration-200"
+                style="max-height: 88vh;"
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-2xl shadow-2xl flex flex-col my-auto overflow-hidden transition-all duration-200"
                 :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
                 <!-- Header Modal -->
@@ -749,11 +751,13 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             }"
             @keydown.escape.window="closeDetail()"
             @click.self="closeDetail()"
-            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            style="z-index: 9999;"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
             :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] my-auto transition-all duration-200"
+                style="max-height: 88vh;"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col my-auto transition-all duration-200"
                 :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
                 <div class="px-6 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/60 shrink-0">
@@ -839,10 +843,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             }"
             @keydown.escape.window="closeDelete()"
             @click.self="closeDelete()"
-            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            style="z-index: 9999;"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
             :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
+                style="max-height: 88vh;"
                 class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto transition-all duration-200"
                 :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >

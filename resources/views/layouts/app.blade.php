@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="min-h-full">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -19,12 +19,12 @@
             }
             to {
                 opacity: 1;
-                transform: translateY(0);
+                transform: none;
             }
         }
 
         .page-transition {
-            animation: pageFadeSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+            animation: pageFadeSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
         }
 
         /* Warna garis loading tipis di atas layar sesuai tema E-ONE */
@@ -228,7 +228,7 @@
         @endpersist
 
         <!-- KONTEN KANAN -->
-        <div class="flex-1 flex flex-col min-w-0">
+        <div class="flex-1 flex flex-col min-w-0 min-h-screen">
             <!-- TOPBAR -->
             <header class="bg-white/90 backdrop-blur-md border-b border-stone-200/80 sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
                 <div class="flex items-center gap-2.5">

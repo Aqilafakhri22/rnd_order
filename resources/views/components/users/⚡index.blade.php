@@ -195,19 +195,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
 };
 ?>
 
-<div
-    x-data="{
-        anyModalOpen: @js($showModal || $showDeleteModal),
-        init() {
-            this.$watch('anyModalOpen', value => {
-                document.documentElement.classList.toggle('overflow-hidden', value);
-                document.body.classList.toggle('overflow-hidden', value);
-            });
-        }
-    }"
-    x-effect="anyModalOpen = @js($showModal || $showDeleteModal)"
-    class="p-4 sm:p-6 max-w-6xl mx-auto space-y-5"
->
+<div class="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
     <!-- Hero Banner Administrasi -->
     <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
         <!-- Ambient Glow -->
@@ -470,6 +458,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
 
     <!-- MODAL FORM PENGGUNA -->
     @if ($showModal)
+        @teleport('body')
         <div
             x-data="{
                 closing: false,
@@ -483,12 +472,14 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
             }"
             @keydown.escape.window="closeModal()"
             @click.self="closeModal()"
-            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-hidden"
+            style="z-index: 9999;"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
-                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-lg shadow-[0_25px_65px_-15px_rgba(19,32,27,0.35)] overflow-visible"
+                style="max-height: 88vh;"
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-lg shadow-2xl overflow-y-auto my-auto transition-all duration-200"
+                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
                 <!-- Header Modal -->
                 <div class="px-6 py-5 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 rounded-t-3xl">
@@ -674,10 +665,12 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                 </form>
             </div>
         </div>
+        @endteleport
     @endif
 
     <!-- MODAL KONFIRMASI HAPUS -->
     @if ($showDeleteModal)
+        @teleport('body')
         <div
             x-data="{
                 closing: false,
@@ -691,12 +684,14 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
             }"
             @keydown.escape.window="closeDelete()"
             @click.self="closeDelete()"
-            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-hidden"
+            style="z-index: 9999;"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
+            :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
-                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden"
+                style="max-height: 88vh;"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto transition-all duration-200"
+                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
                 <div class="p-6 text-center space-y-2.5">
                     <div class="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center mx-auto">
@@ -729,5 +724,6 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                 </div>
             </div>
         </div>
+        @endteleport
     @endif
 </div>
