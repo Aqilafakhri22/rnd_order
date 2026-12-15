@@ -202,6 +202,21 @@
                         </a>
                     </div>
 
+                    <!-- BANTUAN -->
+                    <div class="space-y-1">
+                        <p x-show="!sidebarCollapsed" class="px-3 text-[10px] font-mono font-bold uppercase tracking-widest text-stone-400 mb-1.5">Bantuan</p>
+
+                        @php $supportUrl = parse_url(Route::has('support.index') ? route('support.index') : url('/support'), PHP_URL_PATH); @endphp
+                        <a href="{{ $supportUrl }}" data-nav-path="{{ $supportUrl }}" @click="sidebarOpen = false" wire:navigate
+                           :class="isActive('{{ $supportUrl }}') ? '!text-white' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'"
+                           class="relative z-10 flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-colors duration-200">
+                            <svg class="w-4 h-4 shrink-0" :class="isActive('{{ $supportUrl }}') ? '!text-[#9EE2C4]' : ''" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">Company Support</span>
+                        </a>
+                    </div>
+
                     <!-- ADMINISTRASI (Hanya tampil untuk Administrator) -->
                     @if ($isAdmin)
                         <div class="space-y-1">

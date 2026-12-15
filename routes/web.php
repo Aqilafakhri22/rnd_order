@@ -14,6 +14,7 @@ Route::middleware('auth')->group(function () {
     Route::livewire('/work-orders/{workOrder}', 'work-orders.show')->name('work-orders.show');
     Route::livewire('/budgets', 'budgets.index')->name('budgets.index');
     Route::livewire('/users', 'users.index')->name('users.index');
+    Route::livewire('/support', 'support.index')->name('support.index');
 
     Route::post('/logout', function () {
         Auth::logout();
