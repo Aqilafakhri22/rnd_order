@@ -69,6 +69,22 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         };
     }
 
+    protected function resolveReplyColumns(): array
+    {
+        $fkColumn = Schema::hasColumn('support_ticket_replies', 'support_ticket_id')
+            ? 'support_ticket_id'
+            : 'ticket_id';
+
+        $msgColumn = match (true) {
+            Schema::hasColumn('support_ticket_replies', 'message') => 'message',
+            Schema::hasColumn('support_ticket_replies', 'reply') => 'reply',
+            Schema::hasColumn('support_ticket_replies', 'body') => 'body',
+            default => 'message',
+        };
+
+        return [$fkColumn, $msgColumn];
+    }
+
     public function submitTicket(): void
     {
         $validated = $this->validate([
@@ -84,7 +100,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         ]);
 
         if (! Schema::hasTable('support_tickets')) {
-            session()->flash('error', 'Tabel support_tickets belum tersedia. Jalankan migrasi terlebih dahulu.');
+            session()->flash('error', 'Tabel support_tickets belum tersedia. Jalankan php artisan migrate terlebih dahulu.');
             return;
         }
 
@@ -141,24 +157,36 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             'replyMessage' => ['required', 'string', 'min:2', 'max:2000'],
         ], [
             'replyMessage.required' => 'Pesan balasan tidak boleh kosong.',
+            'replyMessage.min' => 'Pesan balasan minimal 2 karakter.',
         ]);
 
-        if (Schema::hasTable('support_ticket_replies')) {
-            DB::table('support_ticket_replies')->insert([
-                'support_ticket_id' => $this->selectedTicketId,
-                'user_id' => Auth::id(),
-                'message' => trim($this->replyMessage),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+        if (! Schema::hasTable('support_ticket_replies')) {
+            $this->addError('replyMessage', 'Tabel support_ticket_replies belum tersedia. Jalankan php artisan migrate terlebih dahulu.');
+            return;
         }
+
+        [$fkColumn, $msgColumn] = $this->resolveReplyColumns();
+
+        $payload = [
+            $fkColumn => $this->selectedTicketId,
+            'user_id' => Auth::id(),
+            $msgColumn => trim($this->replyMessage),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        if (Schema::hasColumn('support_ticket_replies', 'is_admin')) {
+            $payload['is_admin'] = true;
+        }
+
+        DB::table('support_ticket_replies')->insert($payload);
 
         DB::table('support_tickets')
             ->where('id', $this->selectedTicketId)
             ->update(['updated_at' => now()]);
 
         $this->replyMessage = '';
-        session()->flash('success', 'Balasan berhasil dikirim.');
+        session()->flash('reply_success', 'Balasan berhasil dikirim.');
     }
 
     public function updateTicketStatus(string $newStatus): void
@@ -174,7 +202,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 'updated_at' => now(),
             ]);
 
-        session()->flash('success', 'Status tiket diperbarui.');
+        session()->flash('reply_success', 'Status tiket diperbarui.');
     }
 
     public function with(): array
@@ -214,14 +242,22 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 ->first()
             : null;
 
-        $replies = ($detail && $hasRepliesTable)
-            ? DB::table('support_ticket_replies')
+        $replies = collect();
+        if ($detail && $hasRepliesTable) {
+            [$fkColumn, $msgColumn] = $this->resolveReplyColumns();
+
+            $replies = DB::table('support_ticket_replies')
                 ->leftJoin('users', 'support_ticket_replies.user_id', '=', 'users.id')
-                ->select('support_ticket_replies.*', 'users.name as sender_name')
-                ->where('support_ticket_replies.support_ticket_id', $detail->id)
+                ->select(
+                    'support_ticket_replies.id',
+                    "support_ticket_replies.{$msgColumn} as reply_text",
+                    'support_ticket_replies.created_at',
+                    'users.name as sender_name'
+                )
+                ->where("support_ticket_replies.{$fkColumn}", $detail->id)
                 ->orderBy('support_ticket_replies.created_at')
-                ->get()
-            : collect();
+                ->get();
+        }
 
         return [
             'tickets' => $tickets,
@@ -502,6 +538,12 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 </div>
 
                 <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+                    @if (session('reply_success'))
+                        <div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2 text-xs font-semibold">
+                            &#10003; {{ session('reply_success') }}
+                        </div>
+                    @endif
+
                     <!-- Ubah Status -->
                     <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-stone-50 border border-stone-200">
                         <span class="text-xs font-bold text-stone-700">Status Tiket:</span>
@@ -528,20 +570,24 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                     </div>
 
                     <!-- Riwayat Diskusi -->
-                    @if ($replies->isNotEmpty())
-                        <div class="space-y-2">
-                            <span class="text-xs font-bold text-stone-700 block">Tindak Lanjut &amp; Balasan</span>
-                            @foreach ($replies as $rep)
-                                <div class="p-3 rounded-xl bg-white border border-stone-200 space-y-1">
-                                    <div class="flex items-center justify-between text-[11px] text-stone-500">
-                                        <strong class="text-[#172620]">{{ $rep->sender_name ?? 'Tim Support' }}</strong>
-                                        <span class="font-mono">{{ \Carbon\Carbon::parse($rep->created_at)->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
-                                    </div>
-                                    <p class="text-xs text-stone-700 whitespace-pre-line">{{ $rep->message }}</p>
-                                </div>
-                            @endforeach
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-stone-700">Tindak Lanjut &amp; Balasan</span>
+                            <span class="font-mono text-[11px] text-stone-400">{{ $replies->count() }} balasan</span>
                         </div>
-                    @endif
+
+                        @forelse ($replies as $rep)
+                            <div wire:key="reply-{{ $rep->id }}" class="p-3 rounded-xl bg-emerald-50/40 border border-emerald-200/70 space-y-1">
+                                <div class="flex items-center justify-between text-[11px] text-stone-500">
+                                    <strong class="text-[#172620]">{{ $rep->sender_name ?? 'Tim Support' }}</strong>
+                                    <span class="font-mono">{{ \Carbon\Carbon::parse($rep->created_at)->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
+                                </div>
+                                <p class="text-xs text-stone-800 whitespace-pre-line leading-relaxed">{{ $rep->reply_text }}</p>
+                            </div>
+                        @empty
+                            <p class="text-[11px] text-stone-400 italic px-1">Belum ada balasan atau catatan penanganan.</p>
+                        @endforelse
+                    </div>
 
                     <!-- Form Balas -->
                     <form wire:submit="sendReply" class="space-y-2 pt-1">
@@ -551,10 +597,16 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                             placeholder="Tulis balasan atau update penanganan..."
                             class="w-full p-3 rounded-xl border border-stone-300 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] resize-none"
                         ></textarea>
-                        @error('replyMessage') <p class="text-[11px] text-red-600">{{ $message }}</p> @enderror
+                        @error('replyMessage') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
                         <div class="flex justify-end">
-                            <button type="submit" class="h-9 px-4 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-bold cursor-pointer">
-                                Kirim Balasan
+                            <button
+                                type="submit"
+                                wire:loading.attr="disabled"
+                                wire:target="sendReply"
+                                class="h-9 px-4 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                            >
+                                <span wire:loading.remove wire:target="sendReply">Kirim Balasan</span>
+                                <span wire:loading wire:target="sendReply">Mengirim...</span>
                             </button>
                         </div>
                     </form>
