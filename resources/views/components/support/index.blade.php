@@ -2,28 +2,77 @@
 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Livewire\Attributes\Computed;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 {
-    public string $category = 'teknis';
+    use WithPagination;
+
+    public string $activeStatus = 'all';
+    public string $search = '';
+
+    // Form Tiket Baru
+    public string $category = 'hardware';
     public string $priority = 'normal';
     public string $subject = '';
     public string $message = '';
 
-    public string $statusFilter = 'all';
+    // Modal Detail & Balasan
+    public bool $showDetailModal = false;
     public ?int $selectedTicketId = null;
-    public string $adminNote = '';
+    public string $replyMessage = '';
 
-    public ?int $deletingTicketId = null;
-    public string $deletingTicketCode = '';
+    public function setStatus(string $status): void
+    {
+        $this->activeStatus = $status;
+        $this->resetPage();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function categoryLabel(string $slug): string
+    {
+        return match ($slug) {
+            'hardware' => 'Hardware & Perangkat (PC / Laptop / Printer)',
+            'software' => 'Software & Instalasi (OS / Aplikasi)',
+            'jaringan' => 'Jaringan & Internet (Wi-Fi / LAN)',
+            'akses' => 'Akun, Email & Hak Akses',
+            'sistem', 'teknis' => 'Sistem Internal / Bug Aplikasi',
+            'operasional' => 'Pekerjaan R&D / QC',
+            'anggaran' => 'Anggaran & Pembelian',
+            default => 'Lainnya',
+        };
+    }
+
+    public function priorityLabel(string $priority): string
+    {
+        return match ($priority) {
+            'mendesak' => 'Mendesak',
+            'rendah' => 'Rendah',
+            default => 'Normal',
+        };
+    }
+
+    public function statusLabel(string $status): string
+    {
+        return match ($status) {
+            'in_progress' => 'Diproses',
+            'resolved' => 'Selesai',
+            'closed' => 'Ditutup',
+            default => 'Menunggu',
+        };
+    }
 
     public function submitTicket(): void
     {
         $validated = $this->validate([
-            'category' => ['required', 'in:teknis,akses,anggaran,operasional,lainnya'],
+            'category' => ['required', 'in:hardware,software,jaringan,akses,sistem,operasional,anggaran,lainnya'],
             'priority' => ['required', 'in:rendah,normal,mendesak'],
             'subject' => ['required', 'string', 'min:5', 'max:150'],
             'message' => ['required', 'string', 'min:10', 'max:2000'],
@@ -34,322 +83,253 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             'message.min' => 'Jelaskan kendala minimal 10 karakter.',
         ]);
 
-        $user = Auth::user();
-        if (! $user) {
-            abort(403);
-        }
-
-        $ticketCode = 'SUP-' . now()->timezone('Asia/Jakarta')->format('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
-
-        DB::table('support_tickets')->insert([
-            'ticket_code' => $ticketCode,
-            'user_id' => $user->id,
-            'category' => $validated['category'],
-            'priority' => $validated['priority'],
-            'status' => 'open',
-            'subject' => $validated['subject'],
-            'message' => $validated['message'],
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        $this->reset(['subject', 'message']);
-        $this->category = 'teknis';
-        $this->priority = 'normal';
-
-        unset($this->tickets);
-        session()->flash('success', "Laporan [{$ticketCode}] berhasil disimpan dan bisa dipantau di daftar tiket.");
-    }
-
-    public function openTicket(int $ticketId): void
-    {
-        $ticket = $this->findAccessibleTicket($ticketId);
-        if (! $ticket) {
-            abort(403);
-        }
-
-        $this->selectedTicketId = $ticket->id;
-        $this->adminNote = (string) ($ticket->admin_note ?? '');
-    }
-
-    public function closeTicketModal(): void
-    {
-        $this->selectedTicketId = null;
-        $this->adminNote = '';
-    }
-
-    public function updateStatus(int $ticketId, string $status): void
-    {
-        $this->ensureAdmin();
-
-        if (! in_array($status, ['open', 'proses', 'selesai'], true)) {
+        if (! Schema::hasTable('support_tickets')) {
+            session()->flash('error', 'Tabel support_tickets belum tersedia. Jalankan migrasi terlebih dahulu.');
             return;
         }
 
-        $updated = DB::table('support_tickets')
-            ->where('id', $ticketId)
-            ->update([
-                'status' => $status,
-                'admin_note' => trim($this->adminNote) !== '' ? trim($this->adminNote) : null,
+        $ticketCode = DB::transaction(function () use ($validated) {
+            $prefix = 'SUP-' . date('Y') . '-';
+            $lastCode = DB::table('support_tickets')
+                ->where('ticket_code', 'like', "{$prefix}%")
+                ->orderByDesc('ticket_code')
+                ->value('ticket_code');
+
+            $nextNum = $lastCode ? ((int) substr($lastCode, strlen($prefix))) + 1 : 1;
+
+            do {
+                $generatedCode = sprintf('%s%04d', $prefix, $nextNum++);
+            } while (DB::table('support_tickets')->where('ticket_code', $generatedCode)->exists());
+
+            DB::table('support_tickets')->insert([
+                'ticket_code' => $generatedCode,
+                'user_id' => Auth::id(),
+                'category' => $validated['category'],
+                'priority' => $validated['priority'],
+                'subject' => trim($validated['subject']),
+                'message' => trim($validated['message']),
+                'status' => 'open',
+                'created_at' => now(),
                 'updated_at' => now(),
             ]);
 
-        if ($updated) {
-            $this->closeTicketModal();
-            unset($this->tickets, $this->selectedTicket);
-            session()->flash('success', 'Status laporan berhasil diperbarui.');
-        }
+            return $generatedCode;
+        });
+
+        $this->reset(['subject', 'message']);
+        $this->category = 'hardware';
+        $this->priority = 'normal';
+
+        session()->flash('success', "Tiket {$ticketCode} berhasil dikirim ke tim IT & Support.");
     }
 
-    public function confirmDelete(int $ticketId): void
+    public function openDetail(int $id): void
     {
-        $ticket = $this->findDeletableTicket($ticketId);
-        if (! $ticket) {
-            abort(403);
-        }
-
-        $this->deletingTicketId = $ticket->id;
-        $this->deletingTicketCode = (string) $ticket->ticket_code;
+        $this->resetValidation('replyMessage');
+        $this->replyMessage = '';
+        $this->selectedTicketId = $id;
+        $this->showDetailModal = true;
     }
 
-    public function cancelDelete(): void
+    public function sendReply(): void
     {
-        $this->deletingTicketId = null;
-        $this->deletingTicketCode = '';
-    }
-
-    public function deleteTicket(): void
-    {
-        if (! $this->deletingTicketId) {
+        if (! $this->selectedTicketId) {
             return;
         }
 
-        $ticket = $this->findDeletableTicket($this->deletingTicketId);
-        if (! $ticket) {
-            abort(403);
+        $this->validate([
+            'replyMessage' => ['required', 'string', 'min:2', 'max:2000'],
+        ], [
+            'replyMessage.required' => 'Pesan balasan tidak boleh kosong.',
+        ]);
+
+        if (Schema::hasTable('support_ticket_replies')) {
+            DB::table('support_ticket_replies')->insert([
+                'support_ticket_id' => $this->selectedTicketId,
+                'user_id' => Auth::id(),
+                'message' => trim($this->replyMessage),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
         }
 
-        $code = $ticket->ticket_code;
-        DB::table('support_tickets')->where('id', $ticket->id)->delete();
+        DB::table('support_tickets')
+            ->where('id', $this->selectedTicketId)
+            ->update(['updated_at' => now()]);
 
-        if ($this->selectedTicketId === $ticket->id) {
-            $this->closeTicketModal();
-        }
-
-        $this->deletingTicketId = null;
-        $this->deletingTicketCode = '';
-
-        unset($this->tickets, $this->selectedTicket);
-        session()->flash('success', "Laporan [{$code}] berhasil dihapus.");
+        $this->replyMessage = '';
+        session()->flash('success', 'Balasan berhasil dikirim.');
     }
 
-    #[Computed]
-    public function isAdmin(): bool
+    public function updateTicketStatus(string $newStatus): void
     {
-        $user = Auth::user();
-
-        return ($user?->role ?? null) === 'admin'
-            || ($user && method_exists($user, 'isAdmin') && $user->isAdmin());
-    }
-
-    #[Computed]
-    public function tickets()
-    {
-        $user = Auth::user();
-        if (! $user) {
-            return collect();
+        if (! $this->selectedTicketId || ! in_array($newStatus, ['open', 'in_progress', 'resolved', 'closed'], true)) {
+            return;
         }
 
-        $query = DB::table('support_tickets as t')
-            ->join('users as u', 'u.id', '=', 't.user_id')
-            ->select([
-                't.*',
-                'u.name as sender_name',
-                'u.email as sender_email',
-                'u.role as sender_role',
+        DB::table('support_tickets')
+            ->where('id', $this->selectedTicketId)
+            ->update([
+                'status' => $newStatus,
+                'updated_at' => now(),
             ]);
 
-        if (! $this->isAdmin) {
-            $query->where('t.user_id', $user->id);
-        }
-
-        if (in_array($this->statusFilter, ['open', 'proses', 'selesai'], true)) {
-            $query->where('t.status', $this->statusFilter);
-        }
-
-        return $query->orderByDesc('t.created_at')->limit(50)->get();
+        session()->flash('success', 'Status tiket diperbarui.');
     }
 
-    #[Computed]
-    public function selectedTicket()
+    public function with(): array
     {
-        if (! $this->selectedTicketId) {
-            return null;
-        }
+        $hasTicketsTable = Schema::hasTable('support_tickets');
+        $hasRepliesTable = Schema::hasTable('support_ticket_replies');
 
-        return $this->findAccessibleTicket($this->selectedTicketId);
-    }
+        $tickets = $hasTicketsTable
+            ? DB::table('support_tickets')
+                ->leftJoin('users', 'support_tickets.user_id', '=', 'users.id')
+                ->select('support_tickets.*', 'users.name as requester_name')
+                ->when($this->activeStatus !== 'all', fn ($q) => $q->where('support_tickets.status', $this->activeStatus))
+                ->when($this->search, function ($q) {
+                    $q->where(function ($sub) {
+                        $sub->where('support_tickets.ticket_code', 'like', "%{$this->search}%")
+                            ->orWhere('support_tickets.subject', 'like', "%{$this->search}%")
+                            ->orWhere('support_tickets.message', 'like', "%{$this->search}%")
+                            ->orWhere('users.name', 'like', "%{$this->search}%");
+                    });
+                })
+                ->orderByDesc('support_tickets.created_at')
+                ->paginate(8)
+            : collect();
 
-    private function findAccessibleTicket(int $ticketId): ?object
-    {
-        $user = Auth::user();
-        if (! $user) {
-            return null;
-        }
+        $stats = [
+            'total' => $hasTicketsTable ? DB::table('support_tickets')->count() : 0,
+            'open' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'open')->count() : 0,
+            'in_progress' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'in_progress')->count() : 0,
+            'resolved' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'resolved')->count() : 0,
+        ];
 
-        $query = DB::table('support_tickets as t')
-            ->join('users as u', 'u.id', '=', 't.user_id')
-            ->select([
-                't.*',
-                'u.name as sender_name',
-                'u.email as sender_email',
-                'u.role as sender_role',
-            ])
-            ->where('t.id', $ticketId);
+        $detail = ($hasTicketsTable && $this->selectedTicketId)
+            ? DB::table('support_tickets')
+                ->leftJoin('users', 'support_tickets.user_id', '=', 'users.id')
+                ->select('support_tickets.*', 'users.name as requester_name')
+                ->where('support_tickets.id', $this->selectedTicketId)
+                ->first()
+            : null;
 
-        if (! $this->isAdmin) {
-            $query->where('t.user_id', $user->id);
-        }
+        $replies = ($detail && $hasRepliesTable)
+            ? DB::table('support_ticket_replies')
+                ->leftJoin('users', 'support_ticket_replies.user_id', '=', 'users.id')
+                ->select('support_ticket_replies.*', 'users.name as sender_name')
+                ->where('support_ticket_replies.support_ticket_id', $detail->id)
+                ->orderBy('support_ticket_replies.created_at')
+                ->get()
+            : collect();
 
-        return $query->first();
-    }
-
-    private function findDeletableTicket(int $ticketId): ?object
-    {
-        $user = Auth::user();
-        if (! $user) {
-            return null;
-        }
-
-        $query = DB::table('support_tickets')->where('id', $ticketId);
-
-        if (! $this->isAdmin) {
-            $query->where('user_id', $user->id);
-        }
-
-        return $query->first();
-    }
-
-    private function ensureAdmin(): void
-    {
-        if (! $this->isAdmin) {
-            abort(403, 'Hanya Administrator yang dapat mengubah status tiket.');
-        }
+        return [
+            'tickets' => $tickets,
+            'stats' => $stats,
+            'detail' => $detail,
+            'replies' => $replies,
+            'hasTicketsTable' => $hasTicketsTable,
+        ];
     }
 };
 ?>
 
-<div class="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
-    <style>
-        @keyframes ticketRowIn {
-            from {
-                opacity: 0;
-                transform: translateY(6px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-        .ticket-row-anim {
-            animation: ticketRowIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
-        }
-    </style>
-
-    <!-- Hero Banner Company Support -->
+<div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
+    <!-- Hero Banner -->
     <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
         <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/20 blur-3xl pointer-events-none"></div>
-        <div class="absolute -bottom-20 left-1/3 w-72 h-48 rounded-full bg-[#9EE2C4]/10 blur-3xl pointer-events-none"></div>
-        <div
-            class="absolute inset-0 opacity-15 pointer-events-none"
-            style="background-image: radial-gradient(#C89B54 1px, transparent 1px); background-size: 18px 18px;"
-        ></div>
+        <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: radial-gradient(#C89B54 1px, transparent 1px); background-size: 18px 18px;"></div>
 
-        <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="space-y-1">
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
                 <span class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10 text-[10px] font-mono uppercase tracking-widest text-[#E5C185] font-semibold">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#9EE2C4]"></span>
-                    Pusat Bantuan Internal
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#C89B54]"></span>
+                    IT &amp; Internal Helpdesk
                 </span>
-                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-                    Company Support &amp; Layanan Tim
-                </h1>
-                <p class="text-xs text-stone-300/80 max-w-2xl">
-                    Kirim laporan kendala dan pantau statusnya langsung di sistem E-ONE.
-                </p>
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white mt-1">Company Support</h1>
+                <p class="text-xs text-stone-300 mt-0.5">Pusat bantuan perangkat keras, jaringan, aplikasi internal, serta operasional R&amp;D.</p>
             </div>
 
-            <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-stone-200 self-start sm:self-auto shrink-0">
-                <span class="w-2 h-2 rounded-full bg-[#9EE2C4] animate-pulse"></span>
-                <span class="font-semibold">{{ $this->isAdmin ? 'Mode Admin (Semua Tiket)' : 'Tiket Saya' }}</span>
+            <div class="grid grid-cols-4 gap-2 sm:gap-3 text-center">
+                <div class="px-3 py-2 rounded-xl bg-white/10 border border-white/10">
+                    <span class="text-[10px] text-stone-300 block">Total</span>
+                    <span class="font-mono text-sm font-extrabold text-white">{{ $stats['total'] }}</span>
+                </div>
+                <div class="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-400/20">
+                    <span class="text-[10px] text-amber-200 block">Menunggu</span>
+                    <span class="font-mono text-sm font-extrabold text-amber-300">{{ $stats['open'] }}</span>
+                </div>
+                <div class="px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-400/20">
+                    <span class="text-[10px] text-sky-200 block">Diproses</span>
+                    <span class="font-mono text-sm font-extrabold text-sky-300">{{ $stats['in_progress'] }}</span>
+                </div>
+                <div class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/20">
+                    <span class="text-[10px] text-emerald-200 block">Selesai</span>
+                    <span class="font-mono text-sm font-extrabold text-[#9EE2C4]">{{ $stats['resolved'] }}</span>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Banner Notifikasi -->
+    <!-- Notifikasi -->
     @if (session('success'))
-        <div
-            x-data="{ show: true }"
-            x-init="setTimeout(() => show = false, 5000)"
-            x-show="show"
-            x-transition:enter="transition ease-out duration-250"
-            x-transition:enter-start="opacity-0 -translate-y-2"
-            x-transition:enter-end="opacity-100 translate-y-0"
-            x-transition:leave="transition ease-in duration-200"
-            x-transition:leave-start="opacity-100 translate-y-0"
-            x-transition:leave-end="opacity-0 -translate-y-2"
-            class="rounded-xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-sm"
-        >
+        <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 3500)" x-show="show" x-transition class="rounded-xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-sm">
             <div class="flex items-center gap-2.5">
                 <span class="text-[#9EE2C4] font-bold">&#10003;</span>
                 <span>{{ session('success') }}</span>
             </div>
-            <button type="button" @click="show = false" class="text-[#C89B54] font-bold uppercase text-[11px] px-2 py-1 cursor-pointer hover:text-white transition">
-                OK
-            </button>
+            <button type="button" @click="show = false" class="text-[#C89B54] font-bold uppercase text-[11px] px-2 py-1 cursor-pointer">OK</button>
         </div>
     @endif
 
-    <!-- Form Laporan Kendala & FAQ -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Form Kirim Laporan (7 Kolom) -->
-        <div class="lg:col-span-7 bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
-            <div class="border-b border-stone-100 pb-3.5">
-                <h2 class="text-base font-extrabold text-stone-900">Kirim Laporan / Permintaan Bantuan</h2>
-                <p class="text-xs text-stone-500 mt-0.5">
-                    Laporan akan tercatat atas nama <strong class="text-stone-800">{{ auth()->user()?->name }}</strong> ({{ auth()->user()?->email }}).
-                </p>
+    @if (session('error'))
+        <div class="rounded-xl bg-red-600 text-white px-4 py-3 text-xs font-semibold shadow-sm">
+            {{ session('error') }}
+        </div>
+    @endif
+
+    <!-- Grid Utama: Form Buat Tiket (Kiri) + Daftar Tiket (Kanan) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Form Buat Tiket Baru -->
+        <div class="lg:col-span-5 bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+            <div class="border-b border-stone-100 pb-3">
+                <h2 class="text-sm font-extrabold text-stone-900">Buat Tiket Bantuan</h2>
+                <p class="text-[11px] text-stone-500 mt-0.5">Sampaikan kendala teknis atau kebutuhan dukungan kerja.</p>
             </div>
 
-            <form wire:submit="submitTicket" class="space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label class="block text-xs font-bold text-stone-800 mb-1.5">Kategori <span class="text-red-500">*</span></label>
-                        <select
-                            wire:model="category"
-                            class="w-full h-10 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
-                        >
-                            <option value="teknis">Kendala Teknis / Bug Sistem</option>
-                            <option value="akses">Akun &amp; Hak Akses</option>
-                            <option value="anggaran">Anggaran &amp; Pembelian</option>
-                            <option value="operasional">Pekerjaan R&amp;D / QC</option>
-                            <option value="lainnya">Lainnya</option>
-                        </select>
-                        @error('category') <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p> @enderror
-                    </div>
+            <form wire:submit="submitTicket" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-stone-800 mb-1.5">Kategori <span class="text-red-500">*</span></label>
+                    <select
+                        wire:model="category"
+                        class="w-full h-10 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                    >
+                        <option value="hardware">Hardware &amp; Perangkat (PC / Laptop / Printer)</option>
+                        <option value="software">Software &amp; Instalasi (OS / Aplikasi)</option>
+                        <option value="jaringan">Jaringan &amp; Internet (Wi-Fi / LAN)</option>
+                        <option value="akses">Akun, Email &amp; Hak Akses</option>
+                        <option value="sistem">Sistem Internal / Bug Aplikasi</option>
+                        <option value="operasional">Pekerjaan R&amp;D / QC</option>
+                        <option value="anggaran">Anggaran &amp; Pembelian</option>
+                        <option value="lainnya">Lainnya</option>
+                    </select>
+                    @error('category') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                </div>
 
-                    <div>
-                        <label class="block text-xs font-bold text-stone-800 mb-1.5">Tingkat Urgensi <span class="text-red-500">*</span></label>
-                        <select
-                            wire:model="priority"
-                            class="w-full h-10 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
-                        >
-                            <option value="rendah">Rendah — Pertanyaan / Saran</option>
-                            <option value="normal">Normal — Kendala Harian</option>
-                            <option value="mendesak">Mendesak — Menghambat Operasional</option>
-                        </select>
-                        @error('priority') <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p> @enderror
+                <div>
+                    <label class="block text-xs font-bold text-stone-800 mb-1.5">Prioritas <span class="text-red-500">*</span></label>
+                    <div class="grid grid-cols-3 gap-2">
+                        @foreach (['rendah' => 'Rendah', 'normal' => 'Normal', 'mendesak' => 'Mendesak'] as $val => $label)
+                            <button
+                                type="button"
+                                wire:click="$set('priority', '{{ $val }}')"
+                                class="h-9 rounded-xl border text-xs font-bold transition cursor-pointer {{ $priority === $val ? 'bg-[#172620] text-white border-[#172620]' : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300' }}"
+                            >
+                                {{ $label }}
+                            </button>
+                        @endforeach
                     </div>
+                    @error('priority') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                 </div>
 
                 <div>
@@ -357,359 +337,234 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                     <input
                         wire:model="subject"
                         type="text"
-                        placeholder="Contoh: Tidak bisa menambahkan item pada Anggaran"
+                        placeholder="Contoh: Printer ruang R&D tidak terdeteksi"
                         class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
                     >
-                    @error('subject') <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p> @enderror
+                    @error('subject') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-stone-800 mb-1.5">Detail Penjelasan <span class="text-red-500">*</span></label>
+                    <label class="block text-xs font-bold text-stone-800 mb-1.5">Detail Kendala <span class="text-red-500">*</span></label>
                     <textarea
                         wire:model="message"
                         rows="4"
-                        placeholder="Jelaskan kronologi kendala, kode tiket/anggaran terkait, atau halaman yang diakses..."
-                        class="w-full p-3.5 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 resize-none transition"
+                        placeholder="Jelaskan kronologi, lokasi perangkat, atau pesan error yang muncul..."
+                        class="w-full p-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 resize-none transition"
                     ></textarea>
-                    @error('message') <p class="text-[11px] text-red-600 mt-1">{{ $message }}</p> @enderror
+                    @error('message') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                 </div>
 
-                <div class="pt-1 flex justify-end">
-                    <button
-                        type="submit"
-                        wire:loading.attr="disabled"
-                        wire:target="submitTicket"
-                        class="h-10 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all duration-200 cursor-pointer disabled:opacity-60"
-                    >
-                        <span wire:loading.remove wire:target="submitTicket">Kirim Laporan Support</span>
-                        <span wire:loading wire:target="submitTicket">Mengirim...</span>
-                    </button>
-                </div>
+                <button
+                    type="submit"
+                    wire:loading.attr="disabled"
+                    wire:target="submitTicket"
+                    class="w-full h-10 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-[0.99] text-white text-xs font-bold transition cursor-pointer disabled:opacity-60"
+                >
+                    <span wire:loading.remove wire:target="submitTicket">Kirim Tiket Bantuan</span>
+                    <span wire:loading wire:target="submitTicket">Mengirim...</span>
+                </button>
             </form>
         </div>
 
-        <!-- FAQ Accordion (5 Kolom) -->
-        <div
-            x-data="{ openFaq: 1 }"
-            class="lg:col-span-5 bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3"
-        >
-            <div class="border-b border-stone-100 pb-3.5">
-                <h2 class="text-base font-extrabold text-stone-900">Pertanyaan Umum (FAQ)</h2>
-                <p class="text-xs text-stone-500 mt-0.5">Panduan cepat penggunaan sistem E-ONE.</p>
-            </div>
-
-            <div class="divide-y divide-stone-100">
-                <div class="py-3">
-                    <button type="button" @click="openFaq = openFaq === 1 ? null : 1" class="w-full flex items-center justify-between gap-2 text-left text-xs font-bold text-stone-900 cursor-pointer">
-                        <span>Apa beda Anggaran dan Pembelian Langsung?</span>
-                        <span class="text-stone-400 font-mono transition-transform duration-200" :class="openFaq === 1 ? 'rotate-180 text-[#172620]' : ''" x-text="openFaq === 1 ? '−' : '+'"></span>
-                    </button>
-                    <div x-show="openFaq === 1" x-collapse class="text-xs text-stone-600 mt-2 leading-relaxed">
-                        <strong>Anggaran</strong> memiliki batas pagu dana (limit) yang pemakaiannya dicatat bertahap. <strong>Pembelian Langsung</strong> untuk belanja sekali transaksi tanpa pagu limit.
-                    </div>
+        <!-- Daftar Tiket -->
+        <div class="lg:col-span-7 space-y-3.5">
+            <!-- Filter & Pencarian -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start overflow-x-auto max-w-full">
+                    @foreach (['all' => 'Semua', 'open' => 'Menunggu', 'in_progress' => 'Diproses', 'resolved' => 'Selesai'] as $tabKey => $tabText)
+                        <button
+                            type="button"
+                            wire:click="setStatus('{{ $tabKey }}')"
+                            class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeStatus === $tabKey ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}"
+                        >
+                            {{ $tabText }}
+                        </button>
+                    @endforeach
                 </div>
 
-                <div class="py-3">
-                    <button type="button" @click="openFaq = openFaq === 2 ? null : 2" class="w-full flex items-center justify-between gap-2 text-left text-xs font-bold text-stone-900 cursor-pointer">
-                        <span>Kenapa saya tidak bisa membuka menu Tim &amp; Akses?</span>
-                        <span class="text-stone-400 font-mono transition-transform duration-200" :class="openFaq === 2 ? 'rotate-180 text-[#172620]' : ''" x-text="openFaq === 2 ? '−' : '+'"></span>
-                    </button>
-                    <div x-show="openFaq === 2" x-collapse class="text-xs text-stone-600 mt-2 leading-relaxed">
-                        Menu <strong>Tim &amp; Akses</strong> dikunci khusus untuk role <strong>Administrator</strong>.
-                    </div>
-                </div>
-
-                <div class="py-3">
-                    <button type="button" @click="openFaq = openFaq === 3 ? null : 3" class="w-full flex items-center justify-between gap-2 text-left text-xs font-bold text-stone-900 cursor-pointer">
-                        <span>Siapa yang bisa membaca laporan support saya?</span>
-                        <span class="text-stone-400 font-mono transition-transform duration-200" :class="openFaq === 3 ? 'rotate-180 text-[#172620]' : ''" x-text="openFaq === 3 ? '−' : '+'"></span>
-                    </button>
-                    <div x-show="openFaq === 3" x-collapse class="text-xs text-stone-600 mt-2 leading-relaxed">
-                        Anda dapat memantau laporan milik sendiri di tabel di bawah, sedangkan <strong>Administrator</strong> dapat membaca seluruh laporan tim dan memperbarui statusnya.
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Daftar Laporan Support (Bisa Dibaca & Dihapus) -->
-    <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
-            <div>
-                <h2 class="text-base font-extrabold text-stone-900">
-                    {{ $this->isAdmin ? 'Semua Laporan Support Masuk' : 'Riwayat Laporan Support Saya' }}
-                </h2>
-                <p class="text-xs text-stone-500 mt-0.5">Klik "Baca" untuk melihat detail lengkap dan catatan tindak lanjut.</p>
-            </div>
-
-            <div class="flex items-center gap-1.5 flex-wrap">
-                @foreach (['all' => 'Semua', 'open' => 'Open', 'proses' => 'Proses', 'selesai' => 'Selesai'] as $key => $label)
-                    <button
-                        type="button"
-                        wire:click="$set('statusFilter', '{{ $key }}')"
-                        class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all duration-200 active:scale-95 cursor-pointer {{ $statusFilter === $key ? 'bg-[#172620] text-white border-[#172620] shadow-xs' : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100' }}"
+                <div class="relative w-full sm:w-64">
+                    <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                    </svg>
+                    <input
+                        wire:model.live.debounce.300ms="search"
+                        type="text"
+                        placeholder="Cari kode atau judul tiket..."
+                        class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none"
                     >
-                        {{ $label }}
-                    </button>
-                @endforeach
+                </div>
             </div>
-        </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
-                <thead>
-                    <tr class="border-b border-stone-200 text-[11px] font-mono uppercase text-stone-400">
-                        <th class="py-2.5 pr-3">Kode</th>
-                        <th class="py-2.5 px-3">Judul</th>
-                        @if ($this->isAdmin)
-                            <th class="py-2.5 px-3">Pelapor</th>
-                        @endif
-                        <th class="py-2.5 px-3">Urgensi</th>
-                        <th class="py-2.5 px-3">Status</th>
-                        <th class="py-2.5 pl-3 text-right">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-stone-100">
-                    @forelse ($this->tickets as $ticket)
-                        @php
-                            $badgeStatus = match ($ticket->status) {
-                                'selesai' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                                'proses' => 'bg-amber-50 text-amber-800 border-amber-200',
-                                default => 'bg-stone-100 text-stone-700 border-stone-200',
-                            };
-                        @endphp
-                        <tr wire:key="ticket-row-{{ $ticket->id }}" class="hover:bg-stone-50/80 transition-colors duration-150 ticket-row-anim">
-                            <td class="py-3 pr-3 font-mono text-[11px] font-bold text-stone-700 whitespace-nowrap">{{ $ticket->ticket_code }}</td>
-                            <td class="py-3 px-3 font-bold text-stone-900">{{ $ticket->subject }}</td>
-                            @if ($this->isAdmin)
-                                <td class="py-3 px-3 text-stone-600 whitespace-nowrap">{{ $ticket->sender_name }}</td>
-                            @endif
-                            <td class="py-3 px-3 capitalize text-stone-600 whitespace-nowrap">{{ $ticket->priority }}</td>
-                            <td class="py-3 px-3 whitespace-nowrap">
-                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase transition-colors duration-200 {{ $badgeStatus }}">
-                                    {{ $ticket->status }}
+            <!-- List Kartu Tiket -->
+            <div class="space-y-3">
+                @forelse ($tickets as $ticket)
+                    <div wire:key="ticket-{{ $ticket->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-4 hover:border-stone-300 transition shadow-2xs space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $ticket->ticket_code }}</span>
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-100 text-stone-700">
+                                    {{ $this->categoryLabel($ticket->category) }}
                                 </span>
-                            </td>
-                            <td class="py-3 pl-3 text-right whitespace-nowrap">
-                                <div class="inline-flex items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        wire:click="openTicket({{ $ticket->id }})"
-                                        class="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 active:scale-95 text-stone-800 font-bold text-[11px] transition-all duration-150 cursor-pointer"
-                                    >
-                                        Baca
-                                    </button>
-                                    <button
-                                        type="button"
-                                        wire:click="confirmDelete({{ $ticket->id }})"
-                                        class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 active:scale-95 text-red-600 border border-red-200/80 font-bold text-[11px] transition-all duration-150 cursor-pointer"
-                                    >
-                                        Hapus
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="{{ $this->isAdmin ? 6 : 5 }}" class="py-6 text-center text-stone-400">
-                                Belum ada laporan support pada filter ini.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
+                            </div>
 
-    <!-- Modal Baca Detail Tiket (Smooth Animation + Auto Close on Status Update + X Button) -->
-    @if ($this->selectedTicket)
-        @php $detail = $this->selectedTicket; @endphp
-        <div
-            x-data="{
-                open: false,
-                closing: false,
-                closeAnimated(after = null) {
-                    if (this.closing) return;
-                    this.closing = true;
-                    this.open = false;
-                    setTimeout(() => {
-                        if (typeof after === 'function') {
-                            after();
-                        } else {
-                            $wire.closeTicketModal();
-                        }
-                    }, 200);
-                }
-            }"
-            x-init="$nextTick(() => open = true)"
-            @keydown.escape.window="closeAnimated()"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        >
-            <div
-                x-show="open"
-                x-transition:enter="transition ease-out duration-220"
-                x-transition:enter-start="opacity-0"
-                x-transition:enter-end="opacity-100"
-                x-transition:leave="transition ease-in duration-180"
-                x-transition:leave-start="opacity-100"
-                x-transition:leave-end="opacity-0"
-                @click="closeAnimated()"
-                class="fixed inset-0 bg-stone-950/60 backdrop-blur-[2px]"
-            ></div>
+                            <div class="flex items-center gap-1.5">
+                                @if ($ticket->priority === 'mendesak')
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">Mendesak</span>
+                                @elseif ($ticket->priority === 'rendah')
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-100 text-stone-600">Rendah</span>
+                                @else
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Normal</span>
+                                @endif
 
-            <div
-                x-show="open"
-                x-transition:enter="transition ease-out duration-260"
-                x-transition:enter-start="opacity-0 scale-95 translate-y-3"
-                x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                x-transition:leave="transition ease-in duration-180"
-                x-transition:leave-start="opacity-100 scale-100 translate-y-0"
-                x-transition:leave-end="opacity-0 scale-95 translate-y-2"
-                class="relative z-10 bg-white border border-stone-200 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl"
-            >
-                <div class="px-5 py-4 border-b border-stone-100 flex items-center justify-between gap-3 bg-stone-50">
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-mono font-bold text-stone-500">{{ $detail->ticket_code }}</p>
-                        <h3 class="text-sm font-extrabold text-stone-900 truncate">{{ $detail->subject }}</h3>
-                    </div>
-                    <button
-                        type="button"
-                        @click="closeAnimated()"
-                        aria-label="Tutup modal"
-                        title="Tutup"
-                        class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-500 hover:text-stone-900 hover:border-stone-300 hover:bg-stone-100 active:scale-90 flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0"
-                    >
-                        <svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-
-                <div class="p-5 space-y-4 text-xs">
-                    <div class="flex flex-wrap gap-2 text-[11px] text-stone-600">
-                        <span class="px-2.5 py-1 rounded-lg bg-stone-100 font-semibold">Pelapor: {{ $detail->sender_name }} ({{ $detail->sender_email }})</span>
-                        <span class="px-2.5 py-1 rounded-lg bg-stone-100 font-semibold">Kategori: {{ $detail->category }}</span>
-                        <span class="px-2.5 py-1 rounded-lg bg-stone-100 font-semibold">Urgensi: {{ $detail->priority }}</span>
-                    </div>
-
-                    <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 text-stone-800 whitespace-pre-line leading-relaxed">
-                        {{ $detail->message }}
-                    </div>
-
-                    @if ($this->isAdmin)
-                        <div class="space-y-2 pt-2 border-t border-stone-100">
-                            <label class="block text-xs font-bold text-stone-800">Catatan Admin</label>
-                            <textarea
-                                wire:model="adminNote"
-                                rows="2"
-                                placeholder="Tulis tindak lanjut atau alasan status..."
-                                class="w-full p-2.5 rounded-xl border border-stone-300 text-xs outline-none focus:border-[#172620] transition"
-                            ></textarea>
-                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <button
-                                    type="button"
-                                    :disabled="closing"
-                                    @click="closeAnimated(() => $wire.confirmDelete({{ $detail->id }}))"
-                                    class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold transition active:scale-95 cursor-pointer disabled:opacity-60"
-                                >
-                                    Hapus Laporan
-                                </button>
-                                <div class="flex flex-wrap gap-2">
-                                    <button
-                                        type="button"
-                                        :disabled="closing"
-                                        @click="closeAnimated(() => $wire.updateStatus({{ $detail->id }}, 'open'))"
-                                        class="px-3 py-1.5 rounded-lg border border-stone-300 hover:bg-stone-50 font-bold transition active:scale-95 cursor-pointer disabled:opacity-60"
-                                    >
-                                        Set Open
-                                    </button>
-                                    <button
-                                        type="button"
-                                        :disabled="closing"
-                                        @click="closeAnimated(() => $wire.updateStatus({{ $detail->id }}, 'proses'))"
-                                        class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold transition active:scale-95 cursor-pointer disabled:opacity-60"
-                                    >
-                                        Proses
-                                    </button>
-                                    <button
-                                        type="button"
-                                        :disabled="closing"
-                                        @click="closeAnimated(() => $wire.updateStatus({{ $detail->id }}, 'selesai'))"
-                                        class="px-3 py-1.5 rounded-lg bg-[#172620] hover:bg-[#21362D] text-white font-bold transition active:scale-95 cursor-pointer disabled:opacity-60"
-                                    >
-                                        Selesai
-                                    </button>
-                                </div>
+                                @php
+                                    $statusBadge = match ($ticket->status) {
+                                        'in_progress' => 'bg-sky-50 text-sky-800 border-sky-200',
+                                        'resolved' => 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                                        'closed' => 'bg-stone-100 text-stone-600 border-stone-200',
+                                        default => 'bg-amber-50 text-amber-800 border-amber-200',
+                                    };
+                                @endphp
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border {{ $statusBadge }}">
+                                    {{ $this->statusLabel($ticket->status) }}
+                                </span>
                             </div>
                         </div>
-                    @elseif ($detail->admin_note)
-                        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
-                            <p class="font-bold text-[11px] mb-0.5">Catatan Admin:</p>
-                            <p>{{ $detail->admin_note }}</p>
-                        </div>
-                    @endif
-                </div>
-            </div>
-        </div>
-    @endif
 
-    <!-- Modal Konfirmasi Hapus (Smooth Animation) -->
-    @if ($deletingTicketId)
+                        <div>
+                            <h3 class="text-sm font-extrabold text-stone-900">{{ $ticket->subject }}</h3>
+                            <p class="text-xs text-stone-600 line-clamp-2 mt-1">{{ $ticket->message }}</p>
+                        </div>
+
+                        <div class="pt-2.5 border-t border-stone-100 flex items-center justify-between text-[11px] text-stone-400">
+                            <span>
+                                Oleh <strong class="text-stone-700">{{ $ticket->requester_name ?? 'User' }}</strong>
+                                &middot;
+                                <span class="font-mono">{{ \Carbon\Carbon::parse($ticket->created_at)->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
+                            </span>
+                            <button type="button" wire:click="openDetail({{ $ticket->id }})" class="text-xs font-bold text-[#172620] hover:underline cursor-pointer">
+                                Detail &amp; Diskusi &rarr;
+                            </button>
+                        </div>
+                    </div>
+                @empty
+                    <div class="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center text-xs text-stone-500">
+                        Belum ada tiket bantuan.
+                    </div>
+                @endforelse
+            </div>
+
+            @if ($hasTicketsTable && method_exists($tickets, 'hasPages') && $tickets->hasPages())
+                <div class="pt-2">{{ $tickets->links() }}</div>
+            @endif
+        </div>
+    </div>
+
+    <!-- MODAL DETAIL TIKET -->
+    @if ($showDetailModal && $detail)
+        @teleport('body')
         <div
-            x-data="{ open: false }"
-            x-init="$nextTick(() => open = true)"
-            @keydown.escape.window="open = false; setTimeout(() => $wire.cancelDelete(), 160)"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+            x-data="{
+                closing: false,
+                closeModal() {
+                    if (this.closing) return;
+                    this.closing = true;
+                    setTimeout(() => { $wire.set('showDetailModal', false); }, 200);
+                }
+            }"
+            @keydown.escape.window="closeModal()"
+            @click.self="closeModal()"
+            style="z-index: 9999;"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
+            :class="closing ? 'opacity-0' : 'opacity-100'"
         >
             <div
-                x-show="open"
-                x-transition:enter="transition ease-out duration-180"
-                x-transition:enter-start="opacity-0"
-                x-transition:enter-end="opacity-100"
-                x-transition:leave="transition ease-in duration-140"
-                x-transition:leave-start="opacity-100"
-                x-transition:leave-end="opacity-0"
-                @click="open = false; setTimeout(() => $wire.cancelDelete(), 160)"
-                class="fixed inset-0 bg-stone-950/60 backdrop-blur-[2px]"
-            ></div>
-
-            <div
-                x-show="open"
-                x-transition:enter="transition ease-out duration-220"
-                x-transition:enter-start="opacity-0 scale-95 translate-y-2"
-                x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                x-transition:leave="transition ease-in duration-140"
-                x-transition:leave-start="opacity-100 scale-100 translate-y-0"
-                x-transition:leave-end="opacity-0 scale-95 translate-y-2"
-                class="relative z-10 bg-white border border-stone-200 rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4"
+                style="max-height: 90vh;"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col my-auto transition-all duration-200"
+                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
             >
-                <div class="space-y-1">
-                    <h3 class="text-sm font-extrabold text-stone-900">Hapus Laporan Support?</h3>
-                    <p class="text-xs text-stone-600 leading-relaxed">
-                        Laporan <span class="font-mono font-bold text-stone-900">{{ $deletingTicketCode }}</span> akan dihapus permanen dari database.
-                    </p>
+                <div class="px-5 sm:px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-3 bg-stone-50/70 shrink-0">
+                    <div class="space-y-1 min-w-0">
+                        <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $detail->ticket_code }}</span>
+                        <h3 class="text-base font-extrabold text-stone-900">{{ $detail->subject }}</h3>
+                        <div class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-stone-600">
+                            <span class="px-2.5 py-1 rounded-lg bg-stone-100 font-semibold">
+                                Kategori: {{ $this->categoryLabel($detail->category) }}
+                            </span>
+                            <span class="px-2.5 py-1 rounded-lg bg-stone-100 font-semibold">
+                                Prioritas: {{ $this->priorityLabel($detail->priority) }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <button type="button" @click="closeModal()" class="w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-500 hover:text-stone-900 flex items-center justify-center cursor-pointer shrink-0">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                    </button>
                 </div>
 
-                <div class="flex items-center justify-end gap-2">
-                    <button
-                        type="button"
-                        @click="open = false; setTimeout(() => $wire.cancelDelete(), 160)"
-                        class="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 hover:bg-stone-50 transition active:scale-95 cursor-pointer"
-                    >
-                        Batal
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="deleteTicket"
-                        wire:loading.attr="disabled"
-                        wire:target="deleteTicket"
-                        class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer disabled:opacity-60"
-                    >
-                        <span wire:loading.remove wire:target="deleteTicket">Ya, Hapus</span>
-                        <span wire:loading wire:target="deleteTicket">Menghapus...</span>
-                    </button>
+                <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+                    <!-- Ubah Status -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-stone-50 border border-stone-200">
+                        <span class="text-xs font-bold text-stone-700">Status Tiket:</span>
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach (['open' => 'Menunggu', 'in_progress' => 'Diproses', 'resolved' => 'Selesai', 'closed' => 'Ditutup'] as $stVal => $stLbl)
+                                <button
+                                    type="button"
+                                    wire:click="updateTicketStatus('{{ $stVal }}')"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer {{ $detail->status === $stVal ? 'bg-[#172620] text-white' : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-100' }}"
+                                >
+                                    {{ $stLbl }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <!-- Pesan Utama -->
+                    <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                        <div class="flex items-center justify-between text-[11px] text-stone-500">
+                            <strong class="text-stone-800">{{ $detail->requester_name ?? 'User' }}</strong>
+                            <span class="font-mono">{{ \Carbon\Carbon::parse($detail->created_at)->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
+                        </div>
+                        <p class="text-xs text-stone-800 whitespace-pre-line leading-relaxed">{{ $detail->message }}</p>
+                    </div>
+
+                    <!-- Riwayat Diskusi -->
+                    @if ($replies->isNotEmpty())
+                        <div class="space-y-2">
+                            <span class="text-xs font-bold text-stone-700 block">Tindak Lanjut &amp; Balasan</span>
+                            @foreach ($replies as $rep)
+                                <div class="p-3 rounded-xl bg-white border border-stone-200 space-y-1">
+                                    <div class="flex items-center justify-between text-[11px] text-stone-500">
+                                        <strong class="text-[#172620]">{{ $rep->sender_name ?? 'Tim Support' }}</strong>
+                                        <span class="font-mono">{{ \Carbon\Carbon::parse($rep->created_at)->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
+                                    </div>
+                                    <p class="text-xs text-stone-700 whitespace-pre-line">{{ $rep->message }}</p>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <!-- Form Balas -->
+                    <form wire:submit="sendReply" class="space-y-2 pt-1">
+                        <textarea
+                            wire:model="replyMessage"
+                            rows="2"
+                            placeholder="Tulis balasan atau update penanganan..."
+                            class="w-full p-3 rounded-xl border border-stone-300 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] resize-none"
+                        ></textarea>
+                        @error('replyMessage') <p class="text-[11px] text-red-600">{{ $message }}</p> @enderror
+                        <div class="flex justify-end">
+                            <button type="submit" class="h-9 px-4 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-bold cursor-pointer">
+                                Kirim Balasan
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="px-5 sm:px-6 py-3.5 bg-stone-50 border-t border-stone-200/80 flex justify-end shrink-0">
+                    <button type="button" @click="closeModal()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-700 cursor-pointer">Tutup</button>
                 </div>
             </div>
         </div>
+        @endteleport
     @endif
 </div>
