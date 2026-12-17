@@ -12,15 +12,53 @@
         'Courier New', monospace;
 }
 
-/* Animasi & View Transitions */
+/* =========================================================
+   ANIMASI HALAMAN & VIEW TRANSITIONS
+   ========================================================= */
 @keyframes pageFadeSlide {
     0% { opacity: 0; transform: translateY(14px) scale(0.988); filter: blur(2px); }
     100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
 }
+
+@keyframes cardPop {
+    0% { opacity: 0; transform: translateY(16px) scale(0.98); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes glowPulse {
+    0%, 100% { opacity: 0.18; transform: scale(1); }
+    50% { opacity: 0.30; transform: scale(1.06); }
+}
+
 .animate-page-enter {
     animation: pageFadeSlide 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
     will-change: transform, opacity;
 }
+
+.animate-card {
+    animation: cardPop 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform, opacity;
+}
+
+.delay-75  { animation-delay: 75ms; }
+.delay-150 { animation-delay: 150ms; }
+.delay-225 { animation-delay: 225ms; }
+.delay-300 { animation-delay: 300ms; }
+
+.card-hover {
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.25s ease;
+}
+.card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -10px rgba(23, 38, 32, 0.12);
+}
+
+.animate-glow {
+    animation: glowPulse 6s ease-in-out infinite;
+}
+
 @view-transition { navigation: auto; }
 ::view-transition-old(root) { animation: 180ms cubic-bezier(0.4, 0, 1, 1) both fade-out; }
 ::view-transition-new(root) { animation: 300ms cubic-bezier(0.22, 1, 0.36, 1) both fade-in; }
@@ -61,3 +99,15 @@
 .modal-card-enter { animation: modalCardIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .modal-card-leave { animation: modalCardOut 0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
 .item-row-enter { animation: rowSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+/* Hormati pengaturan pengguna yang menonaktifkan animasi */
+@media (prefers-reduced-motion: reduce) {
+    .animate-page-enter,
+    .animate-card,
+    .animate-glow {
+        animation: none !important;
+    }
+    .card-hover {
+        transition: none !important;
+    }
+} 

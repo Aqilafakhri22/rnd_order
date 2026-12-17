@@ -197,10 +197,10 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
 
 <div class="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
     <!-- Hero Banner Administrasi -->
-    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
+    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20 animate-card">
         <!-- Ambient Glow -->
-        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/20 blur-3xl pointer-events-none"></div>
-        <div class="absolute -bottom-20 left-1/3 w-72 h-48 rounded-full bg-[#9EE2C4]/10 blur-3xl pointer-events-none"></div>
+        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/35 blur-3xl pointer-events-none animate-glow"></div>
+        <div class="absolute -bottom-20 left-1/3 w-72 h-48 rounded-full bg-[#9EE2C4]/15 blur-3xl pointer-events-none"></div>
 
         <!-- Dot Grid -->
         <div
@@ -249,7 +249,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
         <button
             type="button"
             wire:click="setRoleFilter('all')"
-            class="text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'all' ? 'border-[#172620] ring-2 ring-[#172620]/10 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
+            class="animate-card card-hover text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'all' ? 'border-[#172620] ring-2 ring-[#172620]/10 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
         >
             <div>
                 <span class="text-[11px] font-semibold text-stone-500 block">Total Akun</span>
@@ -265,7 +265,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
         <button
             type="button"
             wire:click="setRoleFilter('admin')"
-            class="text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'admin' ? 'border-[#C89B54] ring-2 ring-[#C89B54]/20 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
+            class="animate-card delay-75 card-hover text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'admin' ? 'border-[#C89B54] ring-2 ring-[#C89B54]/20 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
         >
             <div>
                 <span class="text-[11px] font-semibold text-stone-500 block">Administrator</span>
@@ -281,7 +281,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
         <button
             type="button"
             wire:click="setRoleFilter('rnd')"
-            class="text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'rnd' ? 'border-emerald-500 ring-2 ring-emerald-500/15 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
+            class="animate-card delay-150 card-hover text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'rnd' ? 'border-emerald-500 ring-2 ring-emerald-500/15 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
         >
             <div>
                 <span class="text-[11px] font-semibold text-stone-500 block">Tim R&amp;D</span>
@@ -297,7 +297,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
         <button
             type="button"
             wire:click="setRoleFilter('qc')"
-            class="text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'qc' ? 'border-sky-500 ring-2 ring-sky-500/15 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
+            class="animate-card delay-225 card-hover text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer flex items-center justify-between gap-2 {{ $roleFilter === 'qc' ? 'border-sky-500 ring-2 ring-sky-500/15 shadow-xs' : 'border-stone-200/90 hover:border-stone-300' }}"
         >
             <div>
                 <span class="text-[11px] font-semibold text-stone-500 block">QC &amp; Produksi</span>
@@ -337,7 +337,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
     @endif
 
     <!-- Filter & Pencarian -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-card delay-150">
         <div class="relative w-full sm:w-80">
             <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
@@ -362,7 +362,11 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
     </div>
 
     <!-- Tabel Pengguna -->
-    <div class="bg-white border border-stone-200/90 rounded-2xl overflow-hidden shadow-2xs">
+    <div
+        wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
+        wire:target="search, roleFilter, setRoleFilter, gotoPage, previousPage, nextPage"
+        class="bg-white border border-stone-200/90 rounded-2xl overflow-hidden shadow-2xs animate-card delay-225"
+    >
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
                 <thead>
@@ -397,7 +401,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                             };
                         @endphp
 
-                        <tr wire:key="user-{{ $user->id }}" class="hover:bg-stone-50/80 transition">
+                        <tr wire:key="user-{{ $user->id }}" class="hover:bg-stone-50/90 transition-all duration-150">
                             <td class="py-3 px-4 font-bold text-stone-900 whitespace-nowrap">
                                 <div class="flex items-center gap-3">
                                     <span class="w-8 h-8 rounded-full font-extrabold text-xs flex items-center justify-center shrink-0 {{ $avatarStyle }}">

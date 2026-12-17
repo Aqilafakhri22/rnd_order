@@ -57,11 +57,11 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
     <div class="relative hidden lg:flex lg:w-[52%] xl:w-[55%] bg-[#13201B] flex-col justify-between p-12 xl:p-16 overflow-hidden z-10">
         <!-- Garis Grid & Glow -->
         <div class="absolute inset-0 opacity-[0.05]" style="background-image: linear-gradient(to right, #E7E5E4 1px, transparent 1px), linear-gradient(to bottom, #E7E5E4 1px, transparent 1px); background-size: 80px 80px;"></div>
-        <div class="absolute -top-32 -right-32 w-[600px] h-[600px] rounded-full bg-[#C89B54]/10 blur-[100px] pointer-events-none"></div>
-        <div class="absolute -bottom-40 -left-40 w-[500px] h-[500px] rounded-full bg-[#9EE2C4]/5 blur-[80px] pointer-events-none"></div>
+        <div class="absolute -top-32 -right-32 w-[600px] h-[600px] rounded-full bg-[#C89B54]/20 blur-[100px] pointer-events-none animate-glow"></div>
+        <div class="absolute -bottom-40 -left-40 w-[500px] h-[500px] rounded-full bg-[#9EE2C4]/10 blur-[80px] pointer-events-none"></div>
 
         <!-- Top Bar -->
-        <div class="relative z-10 flex items-center justify-between border-b border-white/10 pb-6">
+        <div class="relative z-10 flex items-center justify-between border-b border-white/10 pb-6 animate-card">
             <div class="flex items-center gap-4">
                 <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-[#C89B54] to-[#9A6F26] text-[#13201B] flex items-center justify-center font-extrabold text-lg tracking-tighter shadow-lg shadow-[#C89B54]/20 ring-1 ring-white/20">
                     E1
@@ -75,7 +75,7 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
 
         <!-- Center Visual -->
         <div class="relative z-10 my-auto py-12 grid grid-cols-12 gap-8 items-center">
-            <div class="col-span-7 space-y-8">
+            <div class="col-span-7 space-y-8 animate-card delay-75">
                 <div class="inline-flex items-center gap-2 border border-[#C89B54]/30 bg-[#C89B54]/10 backdrop-blur-sm text-[#E5C185] text-[10px] font-mono uppercase tracking-widest px-3 py-1.5 rounded-full">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#C89B54] animate-pulse"></span>
                     Internal Manufacturing Portal
@@ -108,8 +108,8 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
             </div>
 
             <!-- Ornamen Blueprint -->
-            <div class="col-span-5 flex justify-center relative">
-                <div class="absolute inset-0 bg-[#C89B54]/5 blur-2xl rounded-full"></div>
+            <div class="col-span-5 flex justify-center relative animate-card delay-225">
+                <div class="absolute inset-0 bg-[#C89B54]/10 blur-2xl rounded-full animate-glow"></div>
                 <svg class="w-72 h-72 text-[#C89B54]/90 drop-shadow-[0_0_15px_rgba(200,155,84,0.3)]" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <circle cx="120" cy="120" r="108" stroke="currentColor" stroke-opacity="0.15" stroke-dasharray="4 4"/>
                     <circle cx="120" cy="120" r="82" stroke="currentColor" stroke-opacity="0.1"/>
@@ -129,7 +129,7 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
         </div>
 
         <!-- Bottom Bar -->
-        <div class="relative z-10 flex items-center justify-between border-t border-white/10 pt-6 text-[11px] text-[#8C9B94] font-mono tracking-wide">
+        <div class="relative z-10 flex items-center justify-between border-t border-white/10 pt-6 text-[11px] text-[#8C9B94] font-mono tracking-wide animate-card delay-150">
             <span>PT Satu Souvenir Indonesia</span>
             <span>&copy; {{ date('Y') }}</span>
         </div>
@@ -138,7 +138,7 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
     <!-- KOLOM KANAN: Area Form Login -->
     <div class="flex-1 flex flex-col justify-between p-6 sm:p-12 lg:p-16 xl:p-24 bg-[#F8F6F2] relative z-10">
         <!-- Header Mobile -->
-        <div class="flex lg:hidden items-center justify-between pb-6 border-b border-stone-200/80">
+        <div class="flex lg:hidden items-center justify-between pb-6 border-b border-stone-200/80 animate-card">
             <div class="flex items-center gap-3">
                 <div class="w-9 h-9 rounded-xl bg-[#13201B] text-[#C89B54] flex items-center justify-center font-bold text-sm shadow-md">
                     E1
@@ -151,7 +151,7 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
             <span class="text-[10px] font-mono text-stone-400 uppercase tracking-widest">R&amp;D · ORDER</span>
         </div>
 
-        <div class="w-full max-w-[400px] mx-auto my-auto py-12">
+        <div class="w-full max-w-[400px] mx-auto my-auto py-12 animate-card delay-150">
             <div class="mb-10">
                 <span class="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9A6F26] font-bold block mb-2.5">
                     Autentikasi Sistem
@@ -265,7 +265,7 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
         </div>
 
         <!-- Footer -->
-        <div class="flex items-center justify-between border-t border-stone-200/80 pt-6 text-[11px] text-stone-400">
+        <div class="flex items-center justify-between border-t border-stone-200/80 pt-6 text-[11px] text-stone-400 animate-card delay-225">
             <span class="font-mono">&copy; {{ date('Y') }} 1Souvenir</span>
             <span class="font-mono uppercase tracking-wider text-stone-300">Internal Use Only</span>
         </div>

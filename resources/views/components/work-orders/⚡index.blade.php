@@ -167,8 +167,8 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
 <div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
     <!-- Hero Banner -->
-    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
-        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/20 blur-3xl pointer-events-none"></div>
+    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20 animate-card">
+        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/35 blur-3xl pointer-events-none animate-glow"></div>
         <div
             class="absolute inset-0 opacity-15 pointer-events-none"
             style="background-image: radial-gradient(#C89B54 1px, transparent 1px); background-size: 18px 18px;"
@@ -188,7 +188,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             <button
                 type="button"
                 wire:click="openCreateModal"
-                class="h-10 px-4 rounded-xl bg-[#9EE2C4] hover:bg-[#b0ebd1] text-[#11241C] text-xs font-extrabold flex items-center gap-2 transition active:scale-95 shadow-lg shadow-black/20 self-start lg:self-auto cursor-pointer"
+                class="h-10 px-4 rounded-xl bg-[#9EE2C4] hover:bg-[#b0ebd1] text-[#11241C] text-xs font-extrabold flex items-center gap-2 transition active:scale-95 shadow-lg shadow-black/20 self-start lg:self-auto cursor-pointer hover:-translate-y-0.5"
             >
                 <span>+ Buat Pekerjaan R&amp;D</span>
             </button>
@@ -197,27 +197,27 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
     <!-- Ringkasan Status -->
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs animate-card card-hover">
             <span class="text-xs font-semibold text-stone-500 block">Total Pekerjaan</span>
             <p class="text-3xl font-extrabold tracking-tight text-stone-900 mt-2.5">{{ $totalCount }}</p>
         </div>
 
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs animate-card delay-75 card-hover">
             <span class="text-xs font-semibold text-stone-500 block">Menunggu</span>
             <p class="text-3xl font-extrabold tracking-tight text-stone-900 mt-2.5">{{ $pendingCount }}</p>
         </div>
 
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs animate-card delay-150 card-hover">
             <span class="text-xs font-semibold text-stone-500 block">Dikerjakan</span>
             <p class="text-3xl font-extrabold tracking-tight text-stone-900 mt-2.5">{{ $progressCount }}</p>
         </div>
 
-        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs">
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs animate-card delay-225 card-hover">
             <span class="text-xs font-semibold text-stone-500 block">Selesai</span>
             <p class="text-3xl font-extrabold tracking-tight text-emerald-700 mt-2.5">{{ $doneCount }}</p>
         </div>
 
-        <div class="col-span-2 sm:col-span-1 bg-white border border-red-200/80 rounded-2xl p-5 shadow-2xs">
+        <div class="col-span-2 sm:col-span-1 bg-white border border-red-200/80 rounded-2xl p-5 shadow-2xs animate-card delay-300 card-hover">
             <span class="text-xs font-semibold text-red-500 block">Dibatalkan</span>
             <p class="text-3xl font-extrabold tracking-tight text-red-600 mt-2.5">{{ $cancelledCount }}</p>
         </div>
@@ -248,7 +248,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
     @endif
 
     <!-- Filter & Pencarian -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-card delay-150">
         <div class="inline-flex flex-wrap p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start">
             <button
                 type="button"
@@ -301,7 +301,11 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
     </div>
 
     <!-- Grid Kartu Pekerjaan -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div
+        wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
+        wire:target="search, statusFilter, setStatusFilter, gotoPage, previousPage, nextPage"
+        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-card delay-225"
+    >
         @forelse ($workOrders as $wo)
             @php
                 $badgeStyle = match ($wo->status) {
@@ -321,7 +325,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                 };
             @endphp
 
-            <div wire:key="wo-{{ $wo->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-5 flex flex-col justify-between space-y-4 hover:border-stone-300 transition shadow-2xs">
+            <div wire:key="wo-{{ $wo->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-5 flex flex-col justify-between space-y-4 hover:border-stone-300 shadow-2xs card-hover">
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $wo->ticket_code }}</span>

@@ -118,10 +118,10 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
 <div class="p-6 sm:p-8 lg:p-10 max-w-6xl mx-auto space-y-6">
     <!-- Breadcrumb & Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-6 animate-card">
         <div>
             <div class="flex items-center gap-2 text-xs text-stone-500 mb-2">
-                <a href="{{ route('work-orders.index') }}" wire:navigate class="hover:text-stone-900 underline underline-offset-4">
+                <a href="{{ route('work-orders.index') }}" wire:navigate class="hover:text-stone-900 underline underline-offset-4 transition-colors">
                     &larr; Kembali ke Daftar
                 </a>
                 <span>/</span>
@@ -147,7 +147,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         <a
             href="{{ route('work-orders.index') }}"
             wire:navigate
-            class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-semibold inline-flex items-center gap-2 transition self-start sm:self-auto"
+            class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 hover:-translate-y-0.5 text-stone-800 text-xs font-semibold inline-flex items-center gap-2 transition-all duration-200 self-start sm:self-auto shadow-2xs"
         >
             <span>Lihat Semua Catatan</span>
         </a>
@@ -160,7 +160,12 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             x-data="{ show: true }"
             x-init="setTimeout(() => show = false, 3500)"
             x-show="show"
-            x-transition
+            x-transition:enter="transition ease-out duration-300"
+            x-transition:enter-start="opacity-0 -translate-y-2"
+            x-transition:enter-end="opacity-100 translate-y-0"
+            x-transition:leave="transition ease-in duration-200"
+            x-transition:leave-start="opacity-100 translate-y-0"
+            x-transition:leave-end="opacity-0 -translate-y-2"
             class="rounded-xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-sm"
         >
             <div class="flex items-center gap-2.5">
@@ -180,7 +185,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <!-- Kolom Kiri (7 Kolom) -->
         <div class="lg:col-span-7 space-y-6">
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-75 card-hover">
                 <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
                     Detail Catatan Pekerjaan
                 </h2>
@@ -220,7 +225,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             </div>
 
             <!-- Kartu Lampiran Gambar -->
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-5">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-5 shadow-2xs animate-card delay-150">
                 <div>
                     <h2 class="text-sm font-semibold text-stone-900">Lampiran &amp; Referensi</h2>
                     <p class="text-xs text-stone-500">Unggah gambar pendukung atau catatan visual (JPG/PNG, maks 4MB)</p>
@@ -233,13 +238,14 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                             @error('designFile') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <input type="text" wire:model="caption" placeholder="Keterangan gambar (opsional)" class="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white text-xs outline-none focus:border-[#172620]">
+                            <input type="text" wire:model="caption" placeholder="Keterangan gambar (opsional)" class="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white text-xs outline-none focus:border-[#172620] transition">
                         </div>
                     </div>
                     <div class="flex items-center justify-between">
                         <span wire:loading wire:target="designFile" class="text-xs text-amber-700 font-medium">Mengunggah pratinjau...</span>
-                        <button type="submit" wire:loading.attr="disabled" class="ml-auto h-9 px-4 rounded-lg bg-[#172620] hover:bg-[#21362D] text-white text-xs font-semibold cursor-pointer">
-                            Simpan Lampiran
+                        <button type="submit" wire:loading.attr="disabled" wire:target="uploadDesign, designFile" class="ml-auto h-9 px-4 rounded-lg bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60">
+                            <span wire:loading.remove wire:target="uploadDesign">Simpan Lampiran</span>
+                            <span wire:loading wire:target="uploadDesign">Menyimpan...</span>
                         </button>
                     </div>
                 </form>
@@ -247,7 +253,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                 @if ($workOrder->attachments->isNotEmpty())
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                         @foreach ($workOrder->attachments as $file)
-                            <div wire:key="attachment-{{ $file->id }}" class="group border border-stone-200 rounded-xl overflow-hidden bg-stone-50">
+                            <div wire:key="attachment-{{ $file->id }}" class="group border border-stone-200 rounded-xl overflow-hidden bg-stone-50 card-hover">
                                 <a href="{{ Storage::url($file->file_path) }}" target="_blank" class="block aspect-video bg-stone-200 overflow-hidden">
                                     <img src="{{ Storage::url($file->file_path) }}" alt="{{ $file->file_name }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
                                 </a>
@@ -274,13 +280,13 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         <!-- Kolom Kanan (5 Kolom): Update Progres, Anggaran Terkait & Log Riwayat -->
         <div class="lg:col-span-5 space-y-6">
             <!-- Kartu Update Status & Catatan -->
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-150">
                 <h2 class="text-sm font-semibold text-stone-900">Perbarui Status &amp; Catatan</h2>
 
                 <form wire:submit="updateProgress" class="space-y-3">
                     <div>
                         <label class="block text-xs font-semibold text-stone-700 mb-1">Status Pekerjaan</label>
-                        <select wire:model="newStatus" class="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620]">
+                        <select wire:model="newStatus" class="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition">
                             <option value="draft">Belum Diambil</option>
                             <option value="prototyping">Sedang Dikerjakan</option>
                             <option value="approval">Menunggu Review</option>
@@ -291,18 +297,19 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
                     <div>
                         <label class="block text-xs font-semibold text-stone-700 mb-1">Catatan Progres</label>
-                        <textarea wire:model="logNote" rows="3" placeholder="Tulis perkembangan terbaru atau catatan hasil..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620]"></textarea>
+                        <textarea wire:model="logNote" rows="3" placeholder="Tulis perkembangan terbaru atau catatan hasil..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition"></textarea>
                     </div>
 
-                    <button type="submit" class="w-full h-10 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-semibold cursor-pointer">
-                        Catat Progres
+                    <button type="submit" wire:loading.attr="disabled" wire:target="updateProgress" class="w-full h-10 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-[0.98] text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60">
+                        <span wire:loading.remove wire:target="updateProgress">Catat Progres</span>
+                        <span wire:loading wire:target="updateProgress">Menyimpan...</span>
                     </button>
                 </form>
             </div>
 
-            <!-- Info Anggaran & Belanja Terkait (Dengan Rincian + Tanggal & Jam Dipakai) -->
+            <!-- Info Anggaran & Belanja Terkait -->
             @if (Route::has('budgets.index'))
-                <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-3">
+                <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-3 shadow-2xs animate-card delay-225">
                     <div class="flex items-center justify-between">
                         <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
                             Anggaran &amp; Belanja Terkait
@@ -315,7 +322,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                     @if ($relatedBudgets->isNotEmpty())
                         <div class="space-y-2.5">
                             @foreach ($relatedBudgets as $b)
-                                <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2 text-xs">
+                                <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2 text-xs card-hover">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">
                                             <span class="font-mono text-[10px] font-bold text-[#9A6F26] block">{{ $b->code }}</span>
@@ -360,7 +367,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             @endif
 
             <!-- Timeline Riwayat -->
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-300">
                 <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
                     Riwayat Aktivitas ({{ $workOrder->logs->count() }})
                 </h2>

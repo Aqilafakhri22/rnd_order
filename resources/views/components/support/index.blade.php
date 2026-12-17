@@ -404,8 +404,8 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5"
 >
     <!-- Hero Banner -->
-    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20">
-        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/20 blur-3xl pointer-events-none"></div>
+    <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20 animate-card">
+        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/45 blur-3xl pointer-events-none animate-glow"></div>
         <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: radial-gradient(#C89B54 1px, transparent 1px); background-size: 18px 18px;"></div>
 
         <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -457,7 +457,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     <!-- Grid Utama -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <!-- Form Buat Tiket Baru -->
-        <div class="lg:col-span-5 bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+        <div class="lg:col-span-5 bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs space-y-4 animate-card delay-75">
             <div class="border-b border-stone-100 pb-3">
                 <h2 class="text-sm font-extrabold text-stone-900">Buat Tiket Bantuan</h2>
                 <p class="text-[11px] text-stone-500 mt-0.5">Sampaikan kendala teknis atau kebutuhan dukungan kerja.</p>
@@ -538,7 +538,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         </div>
 
         <!-- Daftar Tiket -->
-        <div class="lg:col-span-7 space-y-3.5">
+        <div class="lg:col-span-7 space-y-3.5 animate-card delay-150">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start overflow-x-auto max-w-full">
                     @foreach (['all' => 'Semua', 'open' => 'Menunggu', 'in_progress' => 'Diproses', 'resolved' => 'Selesai'] as $tabKey => $tabText)
@@ -565,7 +565,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                             default => 'bg-amber-50 text-amber-800 border-amber-200',
                         };
                     @endphp
-                    <div wire:key="ticket-{{ $ticket->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-4 hover:border-stone-300 transition shadow-2xs space-y-2.5">
+                    <div wire:key="ticket-{{ $ticket->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-4 hover:border-stone-300 shadow-2xs space-y-2.5 card-hover">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $ticket->ticket_code }}</span>
