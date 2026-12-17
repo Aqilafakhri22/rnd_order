@@ -19,6 +19,8 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
 
     public bool $remember = false;
 
+    public int $failedAttempts = 0;
+
     public function login(): void
     {
         $this->validate();
@@ -27,6 +29,8 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
+            $this->failedAttempts++;
+
             throw ValidationException::withMessages([
                 'email' => "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.",
             ]);
@@ -34,6 +38,7 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
 
         if (! Auth::attempt(['email' => $this->email, 'password' => $this->password], $this->remember)) {
             RateLimiter::hit($throttleKey);
+            $this->failedAttempts++;
 
             throw ValidationException::withMessages([
                 'email' => 'Email atau password tidak sesuai.',
@@ -110,8 +115,8 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
             <!-- Ornamen Blueprint -->
             <div class="col-span-5 flex justify-center relative animate-card delay-225">
                 <div class="absolute inset-0 bg-[#C89B54]/10 blur-2xl rounded-full animate-glow"></div>
-                <svg class="w-72 h-72 text-[#C89B54]/90 drop-shadow-[0_0_15px_rgba(200,155,84,0.3)]" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="120" cy="120" r="108" stroke="currentColor" stroke-opacity="0.15" stroke-dasharray="4 4"/>
+                <svg class="w-72 h-72 text-[#C89B54]/90 drop-shadow-[0_0_15px_rgba(200,155,84,0.3)] animate-float-slow" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle class="animate-spin-slow" cx="120" cy="120" r="108" stroke="currentColor" stroke-opacity="0.15" stroke-dasharray="4 4"/>
                     <circle cx="120" cy="120" r="82" stroke="currentColor" stroke-opacity="0.1"/>
                     <line x1="120" y1="4" x2="120" y2="236" stroke="currentColor" stroke-opacity="0.1"/>
                     <line x1="4" y1="120" x2="236" y2="120" stroke="currentColor" stroke-opacity="0.1"/>
@@ -162,7 +167,11 @@ new #[Title('Masuk — E-ONE 1Souvenir')] #[Layout('layouts.auth')] class extend
                 <p class="text-sm text-stone-500 mt-2">Silakan masuk menggunakan akun internal Anda.</p>
             </div>
 
-            <form wire:submit="login" class="space-y-6">
+            <form
+                wire:submit="login"
+                wire:key="login-form-{{ $failedAttempts }}"
+                class="space-y-6 {{ $errors->any() ? 'animate-shake' : '' }}"
+            >
                 <!-- Email -->
                 <div class="group">
                     <label for="email" class="block text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-2 group-focus-within:text-[#172620] transition-colors">
