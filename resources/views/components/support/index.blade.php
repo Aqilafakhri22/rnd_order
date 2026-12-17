@@ -693,8 +693,8 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                         @if (! empty($detailImages))
                             <div class="grid grid-cols-3 gap-2 pt-1">
                                 @foreach ($detailImages as $path)
-                                    <button type="button" @click="lightboxUrl = '{{ Storage::url($path) }}'" class="group relative rounded-xl overflow-hidden border border-stone-200 aspect-video bg-white cursor-zoom-in">
-                                        <img src="{{ Storage::url($path) }}" alt="Lampiran" class="w-full h-full object-cover group-hover:scale-105 transition duration-200">
+                                    <button type="button" @click="lightboxUrl = '{{ asset('storage/' . $path) }}'" class="group relative rounded-xl overflow-hidden border border-stone-200 aspect-video bg-white cursor-zoom-in">
+                                        <img src="{{ asset('storage/' . $path) }}" alt="Lampiran" class="w-full h-full object-cover group-hover:scale-105 transition duration-200">
                                     </button>
                                 @endforeach
                             </div>
@@ -722,8 +722,8 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                                 @if (! empty($repImages))
                                     <div class="grid grid-cols-3 gap-2 pt-1">
                                         @foreach ($repImages as $rPath)
-                                            <button type="button" @click="lightboxUrl = '{{ Storage::url($rPath) }}'" class="group relative rounded-xl overflow-hidden border border-emerald-200 aspect-video bg-white cursor-zoom-in">
-                                                <img src="{{ Storage::url($rPath) }}" alt="Lampiran balasan" class="w-full h-full object-cover group-hover:scale-105 transition duration-200">
+                                            <button type="button" @click="lightboxUrl = '{{ asset('storage/' . $rPath) }}'" class="group relative rounded-xl overflow-hidden border border-emerald-200 aspect-video bg-white cursor-zoom-in">
+                                                <img src="{{ asset('storage/' . $rPath) }}" alt="Lampiran balasan" class="w-full h-full object-cover group-hover:scale-105 transition duration-200">
                                             </button>
                                         @endforeach
                                     </div>
