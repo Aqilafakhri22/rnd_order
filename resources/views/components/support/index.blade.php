@@ -212,6 +212,16 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             return;
         }
 
+        $ticket = DB::table('support_tickets')->where('id', $this->selectedTicketId)->first();
+        if (! $ticket) {
+            return;
+        }
+
+        if (in_array($ticket->status, ['resolved', 'closed'], true) && ! $this->isAdmin) {
+            $this->addError('replyMessage', 'Tiket sudah selesai atau dibatalkan dan tidak dapat dibalas.');
+            return;
+        }
+
         $this->validate([
             'replyMessage' => ['required', 'string', 'min:2', 'max:2000'],
             'replyAttachments' => ['nullable', 'array', 'max:3'],
@@ -971,40 +981,54 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                         @endforelse
                     </div>
 
-                    <!-- Form Balas + Upload Screenshot -->
-                    <form wire:submit="sendReply" class="space-y-2 pt-1">
-                        <textarea wire:model="replyMessage" rows="2" placeholder="Tulis balasan atau update penanganan..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] resize-none"></textarea>
-                        @error('replyMessage') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
+                    <!-- Form Balas + Upload Screenshot (Terkunci jika Selesai / Dibatalkan untuk non-admin) -->
+                    @if (! in_array($detail->status, ['resolved', 'closed'], true) || $this->isAdmin)
+                        <form wire:submit="sendReply" class="space-y-2 pt-1">
+                            @if (in_array($detail->status, ['resolved', 'closed'], true) && $this->isAdmin)
+                                <div class="rounded-lg bg-amber-50 border border-amber-200/80 px-3 py-1.5 text-[11px] text-amber-800 font-medium">
+                                    Mode Admin: Tiket sudah <strong>{{ $this->statusLabel($detail->status) }}</strong>, tetapi Anda tetap dapat menambahkan catatan/balasan.
+                                </div>
+                            @endif
 
-                        @if (! empty($replyAttachments))
-                            <div class="grid grid-cols-3 gap-2">
-                                @foreach ($replyAttachments as $rIdx => $rImg)
-                                    <div wire:key="temp-rep-att-{{ $rIdx }}" class="relative rounded-xl overflow-hidden border border-stone-200 aspect-video bg-stone-100">
-                                        <img src="{{ $rImg->temporaryUrl() }}" alt="Preview" class="w-full h-full object-cover">
-                                        <button type="button" wire:click="removeTempReplyAttachment({{ $rIdx }})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/80 text-white text-[10px] flex items-center justify-center hover:bg-red-600 cursor-pointer">&times;</button>
-                                    </div>
-                                @endforeach
+                            <textarea wire:model="replyMessage" rows="2" placeholder="Tulis balasan atau update penanganan..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] resize-none"></textarea>
+                            @error('replyMessage') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
+
+                            @if (! empty($replyAttachments))
+                                <div class="grid grid-cols-3 gap-2">
+                                    @foreach ($replyAttachments as $rIdx => $rImg)
+                                        <div wire:key="temp-rep-att-{{ $rIdx }}" class="relative rounded-xl overflow-hidden border border-stone-200 aspect-video bg-stone-100">
+                                            <img src="{{ $rImg->temporaryUrl() }}" alt="Preview" class="w-full h-full object-cover">
+                                            <button type="button" wire:click="removeTempReplyAttachment({{ $rIdx }})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/80 text-white text-[10px] flex items-center justify-center hover:bg-red-600 cursor-pointer">&times;</button>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <label class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer transition">
+                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Z" /></svg>
+                                        <span>Lampirkan Foto</span>
+                                        <input type="file" wire:model="replyAttachments" multiple accept="image/png,image/jpeg,image/webp" class="hidden">
+                                    </label>
+                                    <span wire:loading wire:target="replyAttachments" class="text-[11px] font-semibold text-[#9A6F26]">Mengunggah...</span>
+                                </div>
+
+                                <button type="submit" wire:loading.attr="disabled" wire:target="sendReply,replyAttachments" class="h-9 px-4 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-bold cursor-pointer disabled:opacity-60">
+                                    <span wire:loading.remove wire:target="sendReply">Kirim Balasan</span>
+                                    <span wire:loading wire:target="sendReply">Mengirim...</span>
+                                </button>
                             </div>
-                        @endif
-
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex items-center gap-2">
-                                <label class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer transition">
-                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Z" /></svg>
-                                    <span>Lampirkan Foto</span>
-                                    <input type="file" wire:model="replyAttachments" multiple accept="image/png,image/jpeg,image/webp" class="hidden">
-                                </label>
-                                <span wire:loading wire:target="replyAttachments" class="text-[11px] font-semibold text-[#9A6F26]">Mengunggah...</span>
-                            </div>
-
-                            <button type="submit" wire:loading.attr="disabled" wire:target="sendReply,replyAttachments" class="h-9 px-4 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-bold cursor-pointer disabled:opacity-60">
-                                <span wire:loading.remove wire:target="sendReply">Kirim Balasan</span>
-                                <span wire:loading wire:target="sendReply">Mengirim...</span>
-                            </button>
+                            @error('replyAttachments') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
+                            @error('replyAttachments.*') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
+                        </form>
+                    @else
+                        <div class="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-center">
+                            <p class="text-xs font-semibold text-stone-600">
+                                Tiket ini telah <strong>{{ $this->statusLabel($detail->status) }}</strong> dan diskusi telah ditutup.
+                            </p>
                         </div>
-                        @error('replyAttachments') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
-                        @error('replyAttachments.*') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
-                    </form>
+                    @endif
                 </div>
 
                 <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between shrink-0">
