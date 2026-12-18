@@ -4,6 +4,7 @@ use App\Models\Budget;
 use App\Models\WorkOrder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
@@ -28,6 +29,25 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
     #[Validate('nullable|string|max:500')]
     public string $logNote = '';
 
+    #[Computed]
+    public function isAdmin(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->role ?? null) === 'admin'
+            || ($user && method_exists($user, 'isAdmin') && $user->isAdmin());
+    }
+
+    #[Computed]
+    public function canManage(): bool
+    {
+        if (! Auth::check()) {
+            return false;
+        }
+
+        return $this->isAdmin || (int) $this->workOrder->user_id === (int) Auth::id();
+    }
+
     public function mount(WorkOrder $workOrder): void
     {
         $this->workOrder = $workOrder->load(['peminta', 'pic', 'user', 'attachments.user', 'logs.user']);
@@ -36,6 +56,10 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
     public function uploadDesign(): void
     {
+        if (! $this->canManage) {
+            abort(403, 'Anda tidak memiliki izin mengunggah lampiran pada pekerjaan ini.');
+        }
+
         $this->validateOnly('designFile');
         $this->validateOnly('caption');
 
@@ -61,6 +85,10 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
     public function deleteAttachment(int $id): void
     {
+        if (! $this->canManage) {
+            abort(403, 'Anda tidak memiliki izin menghapus lampiran pada pekerjaan ini.');
+        }
+
         $attachment = $this->workOrder->attachments()->findOrFail($id);
         Storage::disk('public')->delete($attachment->file_path);
         $attachment->delete();
@@ -71,6 +99,10 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
     public function updateProgress(): void
     {
+        if (! $this->canManage) {
+            abort(403, 'Anda tidak memiliki izin mengubah status atau progres pekerjaan ini.');
+        }
+
         $this->validateOnly('logNote');
 
         $oldLabel = $this->workOrder->statusLabel();
@@ -242,24 +274,26 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                     <p class="text-xs text-stone-500">Unggah gambar pendukung atau catatan visual (JPG/PNG, maks 4MB)</p>
                 </div>
 
-                <form wire:submit="uploadDesign" class="bg-stone-50 border border-stone-200/80 rounded-xl p-4 space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <input type="file" wire:model="designFile" accept="image/*" class="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#172620] file:text-white hover:file:bg-[#21362D] cursor-pointer">
-                            @error('designFile') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                @if ($this->canManage)
+                    <form wire:submit="uploadDesign" class="bg-stone-50 border border-stone-200/80 rounded-xl p-4 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <input type="file" wire:model="designFile" accept="image/*" class="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#172620] file:text-white hover:file:bg-[#21362D] cursor-pointer">
+                                @error('designFile') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <input type="text" wire:model="caption" placeholder="Keterangan gambar (opsional)" class="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white text-xs outline-none focus:border-[#172620] transition">
+                            </div>
                         </div>
-                        <div>
-                            <input type="text" wire:model="caption" placeholder="Keterangan gambar (opsional)" class="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white text-xs outline-none focus:border-[#172620] transition">
+                        <div class="flex items-center justify-between">
+                            <span wire:loading wire:target="designFile" class="text-xs text-amber-700 font-medium">Mengunggah pratinjau...</span>
+                            <button type="submit" wire:loading.attr="disabled" wire:target="uploadDesign, designFile" class="ml-auto h-9 px-4 rounded-lg bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60">
+                                <span wire:loading.remove wire:target="uploadDesign">Simpan Lampiran</span>
+                                <span wire:loading wire:target="uploadDesign">Menyimpan...</span>
+                            </button>
                         </div>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <span wire:loading wire:target="designFile" class="text-xs text-amber-700 font-medium">Mengunggah pratinjau...</span>
-                        <button type="submit" wire:loading.attr="disabled" wire:target="uploadDesign, designFile" class="ml-auto h-9 px-4 rounded-lg bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60">
-                            <span wire:loading.remove wire:target="uploadDesign">Simpan Lampiran</span>
-                            <span wire:loading wire:target="uploadDesign">Menyimpan...</span>
-                        </button>
-                    </div>
-                </form>
+                    </form>
+                @endif
 
                 @if ($workOrder->attachments->isNotEmpty())
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -273,9 +307,11 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                                         <p class="text-xs font-semibold text-stone-800 truncate">{{ $file->caption ?: $file->file_name }}</p>
                                         <p class="text-[11px] text-stone-400 mt-0.5">{{ $file->user?->name ?? 'Tim' }} &middot; {{ $file->created_at?->timezone('Asia/Jakarta')->diffForHumans() }}</p>
                                     </div>
-                                    <button type="button" wire:click="deleteAttachment({{ $file->id }})" wire:confirm="Hapus gambar ini?" class="text-xs text-red-600 hover:underline shrink-0 cursor-pointer">
-                                        Hapus
-                                    </button>
+                                    @if ($this->canManage)
+                                        <button type="button" wire:click="deleteAttachment({{ $file->id }})" wire:confirm="Hapus gambar ini?" class="text-xs text-red-600 hover:underline shrink-0 cursor-pointer">
+                                            Hapus
+                                        </button>
+                                    @endif
                                 </div>
                             </div>
                         @endforeach
@@ -294,28 +330,34 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-150">
                 <h2 class="text-sm font-semibold text-stone-900">Perbarui Status &amp; Catatan</h2>
 
-                <form wire:submit="updateProgress" class="space-y-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-stone-700 mb-1">Status Pekerjaan</label>
-                        <select wire:model="newStatus" class="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition">
-                            <option value="draft">Belum Diambil</option>
-                            <option value="prototyping">Sedang Dikerjakan</option>
-                            <option value="approval">Menunggu Review</option>
-                            <option value="completed">Selesai</option>
-                            <option value="cancelled">Dibatalkan</option>
-                        </select>
-                    </div>
+                @if ($this->canManage)
+                    <form wire:submit="updateProgress" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-700 mb-1">Status Pekerjaan</label>
+                            <select wire:model="newStatus" class="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition">
+                                <option value="draft">Belum Diambil</option>
+                                <option value="prototyping">Sedang Dikerjakan</option>
+                                <option value="approval">Menunggu Review</option>
+                                <option value="completed">Selesai</option>
+                                <option value="cancelled">Dibatalkan</option>
+                            </select>
+                        </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-stone-700 mb-1">Catatan Progres</label>
-                        <textarea wire:model="logNote" rows="3" placeholder="Tulis perkembangan terbaru atau catatan hasil..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition"></textarea>
-                    </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-700 mb-1">Catatan Progres</label>
+                            <textarea wire:model="logNote" rows="3" placeholder="Tulis perkembangan terbaru atau catatan hasil..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition"></textarea>
+                        </div>
 
-                    <button type="submit" wire:loading.attr="disabled" wire:target="updateProgress" class="w-full h-10 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-[0.98] text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60">
-                        <span wire:loading.remove wire:target="updateProgress">Catat Progres</span>
-                        <span wire:loading wire:target="updateProgress">Menyimpan...</span>
-                    </button>
-                </form>
+                        <button type="submit" wire:loading.attr="disabled" wire:target="updateProgress" class="w-full h-10 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-[0.98] text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60">
+                            <span wire:loading.remove wire:target="updateProgress">Catat Progres</span>
+                            <span wire:loading wire:target="updateProgress">Menyimpan...</span>
+                        </button>
+                    </form>
+                @else
+                    <div class="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3.5 text-xs text-stone-600 leading-relaxed">
+                        Hanya <strong>Admin</strong> atau pembuat pekerjaan (<strong class="text-stone-800">{{ $workOrder->user?->name ?? 'Pembuat' }}</strong>) yang dapat mengubah status atau menambahkan progres pada pekerjaan ini.
+                    </div>
+                @endif
             </div>
 
             <!-- Info Anggaran & Belanja Terkait -->

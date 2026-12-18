@@ -4,6 +4,7 @@ use App\Models\Karyawan;
 use App\Models\WorkOrder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -29,6 +30,24 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
     public ?int $deletingId = null;
     public string $deletingCode = '';
     public string $deletingName = '';
+
+    #[Computed]
+    public function isAdmin(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->role ?? null) === 'admin'
+            || ($user && method_exists($user, 'isAdmin') && $user->isAdmin());
+    }
+
+    public function canManage(?WorkOrder $wo): bool
+    {
+        if (! $wo || ! Auth::check()) {
+            return false;
+        }
+
+        return $this->isAdmin || (int) $wo->user_id === (int) Auth::id();
+    }
 
     public function setStatusFilter(string $status): void
     {
@@ -104,6 +123,11 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
     public function confirmDelete(int $id): void
     {
         $wo = WorkOrder::findOrFail($id);
+
+        if (! $this->canManage($wo)) {
+            abort(403, 'Anda hanya dapat menghapus pekerjaan yang Anda buat sendiri.');
+        }
+
         $this->deletingId = $wo->id;
         $this->deletingCode = $wo->ticket_code;
         $this->deletingName = $wo->product_name;
@@ -117,6 +141,11 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
         }
 
         $wo = WorkOrder::findOrFail($this->deletingId);
+
+        if (! $this->canManage($wo)) {
+            abort(403, 'Anda tidak memiliki izin menghapus pekerjaan ini.');
+        }
+
         $code = $wo->ticket_code;
         $wo->delete();
 
@@ -183,7 +212,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             <div>
                 <span class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10 text-[10px] font-mono uppercase tracking-widest text-[#E5C185] font-semibold">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#9EE2C4]"></span>
-                    Studio R&amp;D
+                    Studio R&amp;D {{ $this->isAdmin ? '• Mode Admin' : '' }}
                 </span>
                 <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white mt-1">
                     Daftar Pekerjaan R&amp;D
@@ -389,18 +418,20 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                     </span>
 
                     <div class="flex items-center gap-2">
-                        <button
-                            type="button"
-                            @click.stop
-                            wire:click.stop="confirmDelete({{ $wo->id }})"
-                            class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
-                            title="Hapus Pekerjaan"
-                        >
-                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                            </svg>
-                            <span>Hapus</span>
-                        </button>
+                        @if ($this->canManage($wo))
+                            <button
+                                type="button"
+                                @click.stop
+                                wire:click.stop="confirmDelete({{ $wo->id }})"
+                                class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
+                                title="Hapus Pekerjaan"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                </svg>
+                                <span>Hapus</span>
+                            </button>
+                        @endif
 
                         <a
                             href="{{ route('work-orders.show', $wo) }}"
