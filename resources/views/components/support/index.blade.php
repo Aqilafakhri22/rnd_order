@@ -113,7 +113,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         return match ($status) {
             'in_progress' => 'Diproses',
             'resolved' => 'Selesai',
-            'closed' => 'Ditutup',
+            'closed' => 'Dibatalkan',
             default => 'Menunggu',
         };
     }
@@ -355,6 +355,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             'open' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'open')->count() : 0,
             'in_progress' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'in_progress')->count() : 0,
             'resolved' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'resolved')->count() : 0,
+            'closed' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'closed')->count() : 0,
         ];
 
         $detail = ($hasTicketsTable && $this->selectedTicketId)
@@ -433,8 +434,8 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         </div>
     </div>
 
-    <!-- Kartu Ringkasan (4 Kolom, Bisa Diklik Untuk Filter) -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+    <!-- Kartu Ringkasan (5 Kolom, Bisa Diklik Untuk Filter) -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
         <button
             type="button"
             wire:click="setStatus('all')"
@@ -470,6 +471,15 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             <span class="text-xs font-semibold text-stone-500 block">Selesai</span>
             <p class="text-2xl sm:text-3xl font-extrabold tracking-tight text-emerald-700 mt-2">{{ $stats['resolved'] }}</p>
         </button>
+
+        <button
+            type="button"
+            wire:click="setStatus('closed')"
+            class="animate-card delay-225 card-hover text-left bg-white border rounded-2xl p-4 sm:p-5 transition-all cursor-pointer shadow-2xs col-span-2 lg:col-span-1 {{ $activeStatus === 'closed' ? 'border-red-500 ring-2 ring-red-500/15' : 'border-red-200/80 hover:border-red-300' }}"
+        >
+            <span class="text-xs font-semibold text-red-600 block">Dibatalkan</span>
+            <p class="text-2xl sm:text-3xl font-extrabold tracking-tight text-red-600 mt-2">{{ $stats['closed'] }}</p>
+        </button>
     </div>
 
     <!-- Notifikasi -->
@@ -490,7 +500,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     <!-- Filter Tab & Pencarian -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-card delay-150">
         <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start overflow-x-auto max-w-full">
-            @foreach (['all' => 'Semua', 'open' => 'Menunggu', 'in_progress' => 'Diproses', 'resolved' => 'Selesai'] as $tabKey => $tabText)
+            @foreach (['all' => 'Semua', 'open' => 'Menunggu', 'in_progress' => 'Diproses', 'resolved' => 'Selesai', 'closed' => 'Dibatalkan'] as $tabKey => $tabText)
                 <button type="button" wire:click="setStatus('{{ $tabKey }}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeStatus === $tabKey ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">
                     {{ $tabText }}
                 </button>
@@ -515,7 +525,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 $statusBadge = match ($ticket->status) {
                     'in_progress' => 'bg-sky-50 text-sky-800 border-sky-200',
                     'resolved' => 'bg-emerald-50 text-emerald-800 border-emerald-200',
-                    'closed' => 'bg-stone-100 text-stone-600 border-stone-200',
+                    'closed' => 'bg-red-50 text-red-700 border-red-200',
                     default => 'bg-amber-50 text-amber-800 border-amber-200',
                 };
             @endphp
@@ -677,15 +687,54 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                             @error('category') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
 
-                        <div>
-                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Prioritas <span class="text-red-500">*</span></label>
-                            <div class="grid grid-cols-3 gap-2">
-                                @foreach (['rendah' => 'Rendah', 'normal' => 'Normal', 'mendesak' => 'Mendesak'] as $val => $label)
-                                    <button type="button" wire:click="$set('priority', '{{ $val }}')" class="h-9 rounded-xl border text-xs font-bold transition cursor-pointer {{ $priority === $val ? 'bg-[#172620] text-white border-[#172620]' : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300' }}">
-                                        {{ $label }}
-                                    </button>
-                                @endforeach
+                        <!-- Prioritas (Presisi dengan left-1 & Animasi Mulus) -->
+                        <div x-data="{ prio: @entangle('priority') }">
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">
+                                Prioritas <span class="text-red-500">*</span>
+                            </label>
+
+                            <div class="relative grid grid-cols-3 p-1 rounded-2xl bg-stone-100/90 border border-stone-200/80">
+                                <!-- Sliding Active Pill -->
+                                <div
+                                    class="absolute top-1 bottom-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-[#172620] shadow-sm transition-transform duration-200 ease-out pointer-events-none"
+                                    :class="{
+                                        'translate-x-0': prio === 'rendah',
+                                        'translate-x-full': prio === 'normal',
+                                        'translate-x-[200%]': prio === 'mendesak',
+                                    }"
+                                ></div>
+
+                                <button
+                                    type="button"
+                                    @click="prio = 'rendah'"
+                                    class="relative z-10 h-9 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 text-center transition-colors duration-200 cursor-pointer"
+                                    :class="prio === 'rendah' ? 'text-white' : 'text-stone-600 hover:text-stone-900'"
+                                >
+                                    <span class="w-1.5 h-1.5 rounded-full transition-colors duration-200" :class="prio === 'rendah' ? 'bg-stone-300' : 'bg-stone-400/60'"></span>
+                                    <span>Rendah</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="prio = 'normal'"
+                                    class="relative z-10 h-9 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 text-center transition-colors duration-200 cursor-pointer"
+                                    :class="prio === 'normal' ? 'text-white' : 'text-stone-600 hover:text-stone-900'"
+                                >
+                                    <span class="w-1.5 h-1.5 rounded-full transition-colors duration-200" :class="prio === 'normal' ? 'bg-[#9EE2C4]' : 'bg-stone-400/60'"></span>
+                                    <span>Normal</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="prio = 'mendesak'"
+                                    class="relative z-10 h-9 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 text-center transition-colors duration-200 cursor-pointer"
+                                    :class="prio === 'mendesak' ? 'text-white' : 'text-stone-600 hover:text-stone-900'"
+                                >
+                                    <span class="w-1.5 h-1.5 rounded-full transition-colors duration-200" :class="prio === 'mendesak' ? 'bg-red-400' : 'bg-stone-400/60'"></span>
+                                    <span>Mendesak</span>
+                                </button>
                             </div>
+
                             @error('priority') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
 
@@ -790,16 +839,69 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                         <div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2 text-xs font-semibold">&#10003; {{ session('reply_success') }}</div>
                     @endif
 
-                    <!-- Ubah Status: Khusus Administrator -->
+                    <!-- Ubah Status: Khusus Administrator (Presisi & Stabil Tanpa Mantul) -->
                     @if ($this->isAdmin)
-                        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-stone-50 border border-stone-200">
-                            <span class="text-xs font-bold text-stone-700">Status Tiket (Admin):</span>
-                            <div class="flex flex-wrap gap-1.5">
-                                @foreach (['open' => 'Menunggu', 'in_progress' => 'Diproses', 'resolved' => 'Selesai', 'closed' => 'Ditutup'] as $stVal => $stLbl)
-                                    <button type="button" wire:click="updateTicketStatus('{{ $stVal }}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer {{ $detail->status === $stVal ? 'bg-[#172620] text-white' : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-100' }}">
-                                        {{ $stLbl }}
-                                    </button>
-                                @endforeach
+                        <div
+                            x-data="{
+                                currentStatus: '{{ $detail->status }}',
+                                selectStatus(val) {
+                                    if (this.currentStatus === val) return;
+                                    this.currentStatus = val;
+                                    $wire.updateTicketStatus(val);
+                                }
+                            }"
+                            wire:key="admin-status-{{ $detail->id }}"
+                            class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl bg-stone-50 border border-stone-200/90"
+                        >
+                            <span class="text-xs font-bold text-stone-700 shrink-0">Status Tiket (Admin):</span>
+
+                            <div class="relative grid grid-cols-4 p-1 rounded-xl bg-stone-200/70 border border-stone-200 w-full sm:w-[320px]">
+                                <!-- Sliding Active Pill -->
+                                <div
+                                    class="absolute top-1 bottom-1 left-1 w-[calc((100%-0.5rem)/4)] rounded-lg bg-[#172620] shadow-sm transition-transform duration-200 ease-out pointer-events-none"
+                                    :class="{
+                                        'translate-x-0': currentStatus === 'open',
+                                        'translate-x-full': currentStatus === 'in_progress',
+                                        'translate-x-[200%]': currentStatus === 'resolved',
+                                        'translate-x-[300%]': currentStatus === 'closed',
+                                    }"
+                                ></div>
+
+                                <button
+                                    type="button"
+                                    @click="selectStatus('open')"
+                                    class="relative z-10 h-8 rounded-lg text-[11px] font-bold flex items-center justify-center text-center transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                                    :class="currentStatus === 'open' ? 'text-white' : 'text-stone-600 hover:text-stone-900'"
+                                >
+                                    Menunggu
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="selectStatus('in_progress')"
+                                    class="relative z-10 h-8 rounded-lg text-[11px] font-bold flex items-center justify-center text-center transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                                    :class="currentStatus === 'in_progress' ? 'text-white' : 'text-stone-600 hover:text-stone-900'"
+                                >
+                                    Diproses
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="selectStatus('resolved')"
+                                    class="relative z-10 h-8 rounded-lg text-[11px] font-bold flex items-center justify-center text-center transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                                    :class="currentStatus === 'resolved' ? 'text-white' : 'text-stone-600 hover:text-stone-900'"
+                                >
+                                    Selesai
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="selectStatus('closed')"
+                                    class="relative z-10 h-8 rounded-lg text-[11px] font-bold flex items-center justify-center text-center transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                                    :class="currentStatus === 'closed' ? 'text-white' : 'text-stone-600 hover:text-stone-900'"
+                                >
+                                    Dibatalkan
+                                </button>
                             </div>
                         </div>
                     @else
