@@ -105,7 +105,7 @@
    ========================================================= */
 .liquid-glass-nav-pill {
     background: linear-gradient(135deg, rgba(23, 38, 32, 0.88) 0%, rgba(35, 59, 49, 0.78) 50%, rgba(19, 32, 27, 0.92) 100%);
-    backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(10px) saturate(150%);
     -webkit-backdrop-filter: blur(18px) saturate(180%);
     border: 1px solid rgba(255, 255, 255, 0.28);
     box-shadow: 0 10px 24px -6px rgba(19, 32, 27, 0.35), 0 2px 6px -1px rgba(200, 155, 84, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -1px 1px rgba(0, 0, 0, 0.25);

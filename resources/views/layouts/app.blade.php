@@ -158,16 +158,10 @@
                             });
                         }
                     }"
-                    x-init="
-                        movePill(!window.__eonePillReady);
-                        document.addEventListener('livewire:navigated', () => movePill(false));
-                        window.addEventListener('popstate', () => movePill(false));
-                        window.addEventListener('sidebar-resized', () => {
-                            movePill(true);
-                            setTimeout(() => movePill(true), 150);
-                            setTimeout(() => movePill(true), 320);
-                        });
-                    "
+                    x-init="movePill(!window.__eonePillReady)"
+                    x-on:livewire:navigated.document="movePill(false)"
+                    x-on:popstate.window="movePill(false)"
+                    x-on:sidebar-resized.window="movePill(true); setTimeout(() => movePill(true), 150); setTimeout(() => movePill(true), 320);"
                     x-ref="navContainer"
                     class="relative p-3 space-y-5 overflow-y-auto max-h-[calc(100vh-8.5rem)]"
                 >
@@ -338,6 +332,7 @@
                     <div
                         x-data="{
                             time: '',
+                            timer: null,
                             updateClock() {
                                 const now = new Date();
                                 this.time = now.toLocaleTimeString('id-ID', {
@@ -348,7 +343,11 @@
                                 }).replaceAll('.', ':') + ' WIB';
                             }
                         }"
-                        x-init="updateClock(); setInterval(() => updateClock(), 1000)"
+                        x-init="
+                            updateClock();
+                            timer = setInterval(() => updateClock(), 1000);
+                            document.addEventListener('livewire:navigating', () => clearInterval(timer), { once: true });
+                        "
                         class="px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200/80 font-mono text-xs font-bold text-stone-800"
                     >
                         <span x-text="time">{{ now()->timezone('Asia/Jakarta')->format('H:i:s') }} WIB</span>

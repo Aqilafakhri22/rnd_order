@@ -325,7 +325,12 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                 };
             @endphp
 
-            <div wire:key="wo-{{ $wo->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-5 flex flex-col justify-between space-y-4 hover:border-stone-300 shadow-2xs card-hover">
+            <div
+                wire:key="wo-{{ $wo->id }}"
+                x-data
+                @click="Livewire.navigate('{{ route('work-orders.show', $wo) }}')"
+                class="group relative bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer card-hover"
+            >
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $wo->ticket_code }}</span>
@@ -335,7 +340,9 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                     </div>
 
                     <div class="space-y-1.5">
-                        <h3 class="text-sm font-extrabold text-stone-900 leading-snug">{{ $wo->product_name }}</h3>
+                        <h3 class="text-sm font-extrabold text-stone-900 group-hover:text-[#13201B] leading-snug transition-colors">
+                            {{ $wo->product_name }}
+                        </h3>
 
                         @if ($wo->notes)
                             <p class="text-xs text-stone-500 line-clamp-2 leading-relaxed">
@@ -371,24 +378,35 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                     </div>
                 </div>
 
-                <div class="pt-3 border-t border-stone-100 flex items-center justify-between">
+                <div class="pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2">
                     <span class="text-[11px] text-stone-400 font-mono">
                         {{ $wo->created_at->timezone('Asia/Jakarta')->format('d M Y • H:i') }} WIB
                     </span>
-                    <div class="flex items-center gap-3">
+
+                    <div class="flex items-center gap-2">
                         <button
                             type="button"
-                            wire:click="confirmDelete({{ $wo->id }})"
-                            class="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
+                            @click.stop
+                            wire:click.stop="confirmDelete({{ $wo->id }})"
+                            class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
+                            title="Hapus Pekerjaan"
                         >
-                            Hapus
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                            </svg>
+                            <span>Hapus</span>
                         </button>
+
                         <a
                             href="{{ route('work-orders.show', $wo) }}"
+                            @click.stop
                             wire:navigate
-                            class="text-xs font-bold text-[#172620] hover:underline"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#13201B] hover:bg-[#1E332B] text-[11px] font-bold text-white shadow-2xs transition-all active:scale-95 after:content-[''] after:absolute after:inset-0 after:rounded-2xl"
                         >
-                            Detail &rarr;
+                            <span>Detail</span>
+                            <svg class="w-3.5 h-3.5 text-[#E5C185] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                            </svg>
                         </a>
                     </div>
                 </div>
@@ -623,7 +641,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
                             <button
                                 type="button"
-                                @click="open = !open; $nextTick(() => { if (open) $refs.picSearch?.focus() })"
+                                @click="open = !open; $nextTick(() => { if (open)$refs.picSearch?.focus() })"
                                 class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition cursor-pointer"
                             >
                                 <template x-if="selectedItem">
@@ -752,7 +770,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
                     <h3 class="text-base font-extrabold text-stone-900">Hapus Pekerjaan Ini?</h3>
                     <p class="text-xs text-stone-500 leading-relaxed">
-                        <span class="font-mono font-bold text-stone-800">{{ $deletingCode }}</span> — {{ $deletingName }} akan dihapus permanen beserta seluruh riwayat lognya.
+                        <span class="font-mono font-bold text-stone-800">{{ $deletingCode }}</span> — {{$deletingName }} akan dihapus permanen beserta seluruh riwayat lognya.
                     </p>
                 </div>
 

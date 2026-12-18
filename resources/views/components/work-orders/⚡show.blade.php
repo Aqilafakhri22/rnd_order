@@ -120,12 +120,23 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
     <!-- Breadcrumb & Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-6 animate-card">
         <div>
-            <div class="flex items-center gap-2 text-xs text-stone-500 mb-2">
-                <a href="{{ route('work-orders.index') }}" wire:navigate class="hover:text-stone-900 underline underline-offset-4 transition-colors">
-                    &larr; Kembali ke Daftar
+            <div class="flex flex-wrap items-center gap-3 mb-3">
+                <a
+                    href="{{ route('work-orders.index') }}"
+                    wire:navigate
+                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white hover:bg-stone-50 active:scale-95 border border-stone-200/90 hover:border-stone-300 text-xs font-bold text-stone-700 hover:text-[#13201B] shadow-2xs transition-all duration-200 group"
+                >
+                    <svg class="w-3.5 h-3.5 text-stone-500 group-hover:text-[#13201B] group-hover:-translate-x-0.5 transition-all" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+                    </svg>
+                    <span>Kembali ke Daftar</span>
                 </a>
-                <span>/</span>
-                <span class="font-mono font-semibold text-stone-800">{{ $workOrder->ticket_code }}</span>
+
+                <span class="text-stone-300 font-light">/</span>
+
+                <span class="px-2.5 py-1 rounded-md bg-stone-100 border border-stone-200/70 font-mono text-[11px] font-bold text-stone-600 tracking-wide">
+                    {{ $workOrder->ticket_code }}
+                </span>
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
