@@ -202,6 +202,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         $this->priority = 'normal';
 
         $this->dispatch('support-tickets-updated');
+        $this->dispatch('support-form-saved');
         session()->flash('success', "Tiket {$ticketCode} berhasil dikirim ke tim IT & Support.");
     }
 
@@ -346,7 +347,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                     });
                 })
                 ->orderByDesc('support_tickets.created_at')
-                ->paginate(8)
+                ->paginate(9)
             : collect();
 
         $stats = [
@@ -399,44 +400,76 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 ?>
 
 <div
-    x-data="{ lightboxUrl: null }"
-    @keydown.escape.window="if (lightboxUrl) lightboxUrl = null"
+    x-data="{
+        formOpen: false,
+        lightboxUrl: null,
+        closeForm() { this.formOpen = false; }
+    }"
+    @support-form-saved.window="closeForm()"
+    @keydown.escape.window="if (lightboxUrl) { lightboxUrl = null; } else if (formOpen) { closeForm(); }"
     class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5"
 >
     <!-- Hero Banner -->
     <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20 animate-card">
-        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/45 blur-3xl pointer-events-none animate-glow"></div>
+        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/35 blur-3xl pointer-events-none animate-glow"></div>
         <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: radial-gradient(#C89B54 1px, transparent 1px); background-size: 18px 18px;"></div>
 
-        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
                 <span class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10 text-[10px] font-mono uppercase tracking-widest text-[#E5C185] font-semibold">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#C89B54]"></span>
                     IT &amp; Internal Helpdesk {{ $this->isAdmin ? '• Mode Admin' : '' }}
                 </span>
                 <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white mt-1">Company Support</h1>
-                <p class="text-xs text-stone-300 mt-0.5">Pusat bantuan perangkat keras, jaringan, aplikasi internal, serta operasional R&amp;D.</p>
             </div>
 
-            <div class="grid grid-cols-4 gap-2 sm:gap-3 text-center">
-                <div class="px-3 py-2 rounded-xl bg-white/10 border border-white/10">
-                    <span class="text-[10px] text-stone-300 block">Total</span>
-                    <span class="font-mono text-sm font-extrabold text-white">{{ $stats['total'] }}</span>
-                </div>
-                <div class="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-400/20">
-                    <span class="text-[10px] text-amber-200 block">Menunggu</span>
-                    <span class="font-mono text-sm font-extrabold text-amber-300">{{ $stats['open'] }}</span>
-                </div>
-                <div class="px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-400/20">
-                    <span class="text-[10px] text-sky-200 block">Diproses</span>
-                    <span class="font-mono text-sm font-extrabold text-sky-300">{{ $stats['in_progress'] }}</span>
-                </div>
-                <div class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/20">
-                    <span class="text-[10px] text-emerald-200 block">Selesai</span>
-                    <span class="font-mono text-sm font-extrabold text-[#9EE2C4]">{{ $stats['resolved'] }}</span>
-                </div>
-            </div>
+            <button
+                type="button"
+                @click="formOpen = true"
+                class="h-10 px-4 rounded-xl bg-[#9EE2C4] hover:bg-[#b0ebd1] text-[#11241C] text-xs font-extrabold flex items-center gap-2 transition active:scale-95 hover:-translate-y-0.5 shadow-lg shadow-black/20 cursor-pointer self-start sm:self-auto shrink-0"
+            >
+                <span>+ Buat Tiket Bantuan</span>
+            </button>
         </div>
+    </div>
+
+    <!-- Kartu Ringkasan (4 Kolom, Bisa Diklik Untuk Filter) -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <button
+            type="button"
+            wire:click="setStatus('all')"
+            class="animate-card card-hover text-left bg-white border rounded-2xl p-4 sm:p-5 transition-all cursor-pointer shadow-2xs {{ $activeStatus === 'all' ? 'border-[#172620] ring-2 ring-[#172620]/10' : 'border-stone-200/90 hover:border-stone-300' }}"
+        >
+            <span class="text-xs font-semibold text-stone-500 block">Total Tiket</span>
+            <p class="text-2xl sm:text-3xl font-extrabold tracking-tight text-stone-900 mt-2">{{ $stats['total'] }}</p>
+        </button>
+
+        <button
+            type="button"
+            wire:click="setStatus('open')"
+            class="animate-card delay-75 card-hover text-left bg-white border rounded-2xl p-4 sm:p-5 transition-all cursor-pointer shadow-2xs {{ $activeStatus === 'open' ? 'border-amber-500 ring-2 ring-amber-500/15' : 'border-stone-200/90 hover:border-stone-300' }}"
+        >
+            <span class="text-xs font-semibold text-stone-500 block">Menunggu</span>
+            <p class="text-2xl sm:text-3xl font-extrabold tracking-tight text-amber-700 mt-2">{{ $stats['open'] }}</p>
+        </button>
+
+        <button
+            type="button"
+            wire:click="setStatus('in_progress')"
+            class="animate-card delay-150 card-hover text-left bg-white border rounded-2xl p-4 sm:p-5 transition-all cursor-pointer shadow-2xs {{ $activeStatus === 'in_progress' ? 'border-sky-500 ring-2 ring-sky-500/15' : 'border-stone-200/90 hover:border-stone-300' }}"
+        >
+            <span class="text-xs font-semibold text-stone-500 block">Diproses</span>
+            <p class="text-2xl sm:text-3xl font-extrabold tracking-tight text-sky-700 mt-2">{{ $stats['in_progress'] }}</p>
+        </button>
+
+        <button
+            type="button"
+            wire:click="setStatus('resolved')"
+            class="animate-card delay-225 card-hover text-left bg-white border rounded-2xl p-4 sm:p-5 transition-all cursor-pointer shadow-2xs {{ $activeStatus === 'resolved' ? 'border-emerald-500 ring-2 ring-emerald-500/15' : 'border-stone-200/90 hover:border-stone-300' }}"
+        >
+            <span class="text-xs font-semibold text-stone-500 block">Selesai</span>
+            <p class="text-2xl sm:text-3xl font-extrabold tracking-tight text-emerald-700 mt-2">{{ $stats['resolved'] }}</p>
+        </button>
     </div>
 
     <!-- Notifikasi -->
@@ -454,168 +487,262 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         <div class="rounded-xl bg-red-600 text-white px-4 py-3 text-xs font-semibold shadow-sm">{{ session('error') }}</div>
     @endif
 
-    <!-- Grid Utama -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <!-- Form Buat Tiket Baru -->
-        <div class="lg:col-span-5 bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs space-y-4 animate-card delay-75">
-            <div class="border-b border-stone-100 pb-3">
-                <h2 class="text-sm font-extrabold text-stone-900">Buat Tiket Bantuan</h2>
-                <p class="text-[11px] text-stone-500 mt-0.5">Sampaikan kendala teknis atau kebutuhan dukungan kerja.</p>
-            </div>
-
-            <form wire:submit="submitTicket" class="space-y-3.5">
-                <div>
-                    <label class="block text-xs font-bold text-stone-800 mb-1.5">Kategori <span class="text-red-500">*</span></label>
-                    <select wire:model="category" class="w-full h-10 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition">
-                        <option value="hardware">Hardware &amp; Perangkat (PC / Laptop / Printer)</option>
-                        <option value="software">Software &amp; Instalasi (OS / Aplikasi)</option>
-                        <option value="jaringan">Jaringan &amp; Internet (Wi-Fi / LAN)</option>
-                        <option value="akses">Akun, Email &amp; Hak Akses</option>
-                        <option value="sistem">Sistem Internal / Bug Aplikasi</option>
-                        <option value="operasional">Pekerjaan R&amp;D / QC</option>
-                        <option value="anggaran">Anggaran &amp; Pembelian</option>
-                        <option value="lainnya">Lainnya</option>
-                    </select>
-                    @error('category') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-stone-800 mb-1.5">Prioritas <span class="text-red-500">*</span></label>
-                    <div class="grid grid-cols-3 gap-2">
-                        @foreach (['rendah' => 'Rendah', 'normal' => 'Normal', 'mendesak' => 'Mendesak'] as $val => $label)
-                            <button type="button" wire:click="$set('priority', '{{ $val }}')" class="h-9 rounded-xl border text-xs font-bold transition cursor-pointer {{ $priority === $val ? 'bg-[#172620] text-white border-[#172620]' : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300' }}">
-                                {{ $label }}
-                            </button>
-                        @endforeach
-                    </div>
-                    @error('priority') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-stone-800 mb-1.5">Judul Kendala <span class="text-red-500">*</span></label>
-                    <input wire:model="subject" type="text" placeholder="Contoh: Printer ruang R&D tidak terdeteksi" class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition">
-                    @error('subject') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-stone-800 mb-1.5">Detail Kendala <span class="text-red-500">*</span></label>
-                    <textarea wire:model="message" rows="3" placeholder="Jelaskan kronologi, lokasi perangkat, atau pesan error..." class="w-full p-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 resize-none transition"></textarea>
-                    @error('message') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-                </div>
-
-                <!-- Upload Screenshot (Maks 3 gambar) -->
-                <div>
-                    <div class="flex items-center justify-between mb-1.5">
-                        <label class="text-xs font-bold text-stone-800">Screenshot / Foto Bukti <span class="text-stone-400 font-normal">(opsional, maks 3)</span></label>
-                        <span wire:loading wire:target="attachments" class="text-[11px] font-semibold text-[#9A6F26]">Mengunggah...</span>
-                    </div>
-
-                    <label class="flex items-center justify-center gap-2 h-10 px-3 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 hover:bg-stone-100/80 text-xs font-semibold text-stone-600 cursor-pointer transition">
-                        <svg class="w-4 h-4 text-stone-500" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
-                        <span>Pilih gambar (JPG / PNG / WebP)</span>
-                        <input type="file" wire:model="attachments" multiple accept="image/png,image/jpeg,image/webp" class="hidden">
-                    </label>
-                    @error('attachments') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-                    @error('attachments.*') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
-
-                    @if (! empty($attachments))
-                        <div class="grid grid-cols-3 gap-2 mt-2">
-                            @foreach ($attachments as $idx => $img)
-                                <div wire:key="temp-att-{{ $idx }}" class="relative group rounded-xl overflow-hidden border border-stone-200 aspect-video bg-stone-100">
-                                    <img src="{{ $img->temporaryUrl() }}" alt="Preview" class="w-full h-full object-cover">
-                                    <button type="button" wire:click="removeTempAttachment({{ $idx }})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/80 text-white text-[10px] flex items-center justify-center hover:bg-red-600 cursor-pointer">&times;</button>
-                                </div>
-                            @endforeach
-                        </div>
-                    @endif
-                </div>
-
-                <button type="submit" wire:loading.attr="disabled" wire:target="submitTicket,attachments" class="w-full h-10 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-[0.99] text-white text-xs font-bold transition cursor-pointer disabled:opacity-60">
-                    <span wire:loading.remove wire:target="submitTicket">Kirim Tiket Bantuan</span>
-                    <span wire:loading wire:target="submitTicket">Mengirim...</span>
+    <!-- Filter Tab & Pencarian -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-card delay-150">
+        <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start overflow-x-auto max-w-full">
+            @foreach (['all' => 'Semua', 'open' => 'Menunggu', 'in_progress' => 'Diproses', 'resolved' => 'Selesai'] as $tabKey => $tabText)
+                <button type="button" wire:click="setStatus('{{ $tabKey }}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeStatus === $tabKey ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">
+                    {{ $tabText }}
                 </button>
-            </form>
+            @endforeach
         </div>
 
-        <!-- Daftar Tiket -->
-        <div class="lg:col-span-7 space-y-3.5 animate-card delay-150">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start overflow-x-auto max-w-full">
-                    @foreach (['all' => 'Semua', 'open' => 'Menunggu', 'in_progress' => 'Diproses', 'resolved' => 'Selesai'] as $tabKey => $tabText)
-                        <button type="button" wire:click="setStatus('{{ $tabKey }}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeStatus === $tabKey ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">
-                            {{ $tabText }}
-                        </button>
-                    @endforeach
+        <div class="relative w-full sm:w-72">
+            <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+            <input wire:model.live.debounce.300ms="search" type="text" placeholder="Cari kode atau judul tiket..." class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
+        </div>
+    </div>
+
+    <!-- Grid Kartu Tiket (3 Kolom) -->
+    <div
+        wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
+        wire:target="search, activeStatus, setStatus, gotoPage, previousPage, nextPage"
+        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-card delay-225"
+    >
+        @forelse ($tickets as $ticket)
+            @php
+                $ticketFiles = ! empty($ticket->attachments) ? (json_decode($ticket->attachments, true) ?? []) : [];
+                $statusBadge = match ($ticket->status) {
+                    'in_progress' => 'bg-sky-50 text-sky-800 border-sky-200',
+                    'resolved' => 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                    'closed' => 'bg-stone-100 text-stone-600 border-stone-200',
+                    default => 'bg-amber-50 text-amber-800 border-amber-200',
+                };
+            @endphp
+            <div
+                wire:key="ticket-{{ $ticket->id }}"
+                wire:click="openDetail({{ $ticket->id }})"
+                class="bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer card-hover"
+            >
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $ticket->ticket_code }}</span>
+                        <div class="flex items-center gap-1.5">
+                            @if ($ticket->priority === 'mendesak')
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">Mendesak</span>
+                            @elseif ($ticket->priority === 'rendah')
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-100 text-stone-600">Rendah</span>
+                            @else
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Normal</span>
+                            @endif
+
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border {{ $statusBadge }}">
+                                {{ $this->statusLabel($ticket->status) }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <h3 class="text-sm font-extrabold text-stone-900 leading-snug">{{ $ticket->subject }}</h3>
+                        <p class="text-xs text-stone-600 line-clamp-2">{{ $ticket->message }}</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-100 text-stone-700 truncate max-w-full">
+                            {{ $this->categoryLabel($ticket->category) }}
+                        </span>
+                        @if (count($ticketFiles) > 0)
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-100 text-stone-600">
+                                {{ count($ticketFiles) }} foto
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200/70 flex items-center justify-between text-xs">
+                        <span class="text-stone-500">Pelapor</span>
+                        <strong class="text-stone-800 truncate max-w-[65%]">{{ $ticket->requester_name ?? 'User' }}</strong>
+                    </div>
                 </div>
 
-                <div class="relative w-full sm:w-64">
-                    <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
-                    <input wire:model.live.debounce.300ms="search" type="text" placeholder="Cari kode atau judul tiket..." class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none">
+                <div class="pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2">
+                    <span class="text-[11px] text-stone-400 font-mono">
+                        {{ \Carbon\Carbon::parse($ticket->created_at)->timezone('Asia/Jakarta')->format('d M Y • H:i') }} WIB
+                    </span>
+
+                    <div class="flex items-center gap-2">
+                        @if ($this->canDeleteTicket($ticket))
+                            <button
+                                type="button"
+                                @click.stop
+                                wire:click.stop="confirmDeleteTicket({{ $ticket->id }})"
+                                class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
+                                title="Hapus Tiket"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                </svg>
+                                <span>Hapus</span>
+                            </button>
+                        @endif
+
+                        <button
+                            type="button"
+                            @click.stop
+                            wire:click.stop="openDetail({{ $ticket->id }})"
+                            class="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#13201B] hover:bg-[#1E332B] text-[11px] font-bold text-white shadow-2xs transition-all active:scale-95 cursor-pointer"
+                        >
+                            <span>Detail</span>
+                            <svg class="w-3.5 h-3.5 text-[#E5C185] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
             </div>
+        @empty
+            <div class="col-span-full bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center text-xs text-stone-500">
+                Belum ada tiket bantuan.
+            </div>
+        @endforelse
+    </div>
 
-            <div class="space-y-3">
-                @forelse ($tickets as $ticket)
-                    @php
-                        $ticketFiles = ! empty($ticket->attachments) ? (json_decode($ticket->attachments, true) ?? []) : [];
-                        $statusBadge = match ($ticket->status) {
-                            'in_progress' => 'bg-sky-50 text-sky-800 border-sky-200',
-                            'resolved' => 'bg-emerald-50 text-emerald-800 border-emerald-200',
-                            'closed' => 'bg-stone-100 text-stone-600 border-stone-200',
-                            default => 'bg-amber-50 text-amber-800 border-amber-200',
-                        };
-                    @endphp
-                    <div wire:key="ticket-{{ $ticket->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-4 hover:border-stone-300 shadow-2xs space-y-2.5 card-hover">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-2">
-                                <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $ticket->ticket_code }}</span>
-                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-100 text-stone-700">{{ $this->categoryLabel($ticket->category) }}</span>
-                                @if (count($ticketFiles) > 0)
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-100 text-stone-600">{{ count($ticketFiles) }} foto</span>
-                                @endif
-                            </div>
+    @if ($hasTicketsTable && method_exists($tickets, 'hasPages') && $tickets->hasPages())
+        <div class="pt-2">{{ $tickets->links() }}</div>
+    @endif
 
-                            <div class="flex items-center gap-1.5">
-                                @if ($ticket->priority === 'mendesak')
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">Mendesak</span>
-                                @elseif ($ticket->priority === 'rendah')
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-100 text-stone-600">Rendah</span>
-                                @else
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Normal</span>
-                                @endif
+    <!-- MODAL BUAT TIKET BANTUAN (Instan dengan Alpine) -->
+    @teleport('body')
+        <div
+            x-show="formOpen"
+            x-transition:enter="transition ease-out duration-150"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition ease-in duration-120"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            @click.self="closeForm()"
+            style="display: none; z-index: 9998;"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto"
+        >
+            <div
+                x-show="formOpen"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 scale-95 translate-y-2"
+                x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                x-transition:leave="transition ease-in duration-120"
+                x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                x-transition:leave-end="opacity-0 scale-95 translate-y-2"
+                style="max-height: 90vh;"
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-xl shadow-2xl flex flex-col my-auto overflow-hidden"
+            >
+                <!-- Header Modal -->
+                <div class="px-5 sm:px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 shrink-0">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-10 h-10 rounded-2xl bg-[#172620] text-[#E5C185] flex items-center justify-center shrink-0 shadow-sm">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-stone-900 tracking-tight">Buat Tiket Bantuan</h3>
+                            <p class="text-xs text-stone-500 mt-0.5">Sampaikan kendala teknis atau kebutuhan dukungan kerja.</p>
+                        </div>
+                    </div>
 
-                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border {{ $statusBadge }}">
-                                    {{ $this->statusLabel($ticket->status) }}
-                                </span>
-                            </div>
+                    <button
+                        type="button"
+                        @click="closeForm()"
+                        class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-400 hover:text-stone-900 hover:border-stone-300 hover:bg-stone-50 active:scale-90 flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0"
+                        title="Tutup"
+                    >
+                        <svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+
+                <!-- Body Form -->
+                <form wire:submit="submitTicket" class="flex flex-col flex-1 min-h-0">
+                    <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+                        <div>
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Kategori <span class="text-red-500">*</span></label>
+                            <select wire:model="category" class="w-full h-10 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition">
+                                <option value="hardware">Hardware &amp; Perangkat (PC / Laptop / Printer)</option>
+                                <option value="software">Software &amp; Instalasi (OS / Aplikasi)</option>
+                                <option value="jaringan">Jaringan &amp; Internet (Wi-Fi / LAN)</option>
+                                <option value="akses">Akun, Email &amp; Hak Akses</option>
+                                <option value="sistem">Sistem Internal / Bug Aplikasi</option>
+                                <option value="operasional">Pekerjaan R&amp;D / QC</option>
+                                <option value="anggaran">Anggaran &amp; Pembelian</option>
+                                <option value="lainnya">Lainnya</option>
+                            </select>
+                            @error('category') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
 
                         <div>
-                            <h3 class="text-sm font-extrabold text-stone-900">{{ $ticket->subject }}</h3>
-                            <p class="text-xs text-stone-600 line-clamp-2 mt-1">{{ $ticket->message }}</p>
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Prioritas <span class="text-red-500">*</span></label>
+                            <div class="grid grid-cols-3 gap-2">
+                                @foreach (['rendah' => 'Rendah', 'normal' => 'Normal', 'mendesak' => 'Mendesak'] as $val => $label)
+                                    <button type="button" wire:click="$set('priority', '{{ $val }}')" class="h-9 rounded-xl border text-xs font-bold transition cursor-pointer {{ $priority === $val ? 'bg-[#172620] text-white border-[#172620]' : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300' }}">
+                                        {{ $label }}
+                                    </button>
+                                @endforeach
+                            </div>
+                            @error('priority') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
 
-                        <div class="pt-2.5 border-t border-stone-100 flex items-center justify-between text-[11px] text-stone-400">
-                            <span>
-                                Oleh <strong class="text-stone-700">{{ $ticket->requester_name ?? 'User' }}</strong>
-                                &middot;
-                                <span class="font-mono">{{ \Carbon\Carbon::parse($ticket->created_at)->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
-                            </span>
-                            <button type="button" wire:click="openDetail({{ $ticket->id }})" class="text-xs font-bold text-[#172620] hover:underline cursor-pointer">
-                                Detail &amp; Diskusi &rarr;
-                            </button>
+                        <div>
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Judul Kendala <span class="text-red-500">*</span></label>
+                            <input wire:model="subject" type="text" placeholder="Contoh: Printer ruang R&D tidak terdeteksi" class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition">
+                            @error('subject') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-stone-800 mb-1.5">Detail Kendala <span class="text-red-500">*</span></label>
+                            <textarea wire:model="message" rows="3" placeholder="Jelaskan kronologi, lokasi perangkat, atau pesan error..." class="w-full p-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 resize-none transition"></textarea>
+                            @error('message') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                        </div>
+
+                        <!-- Upload Screenshot (Maks 3 gambar) -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="text-xs font-bold text-stone-800">Screenshot / Foto Bukti <span class="text-stone-400 font-normal">(opsional, maks 3)</span></label>
+                                <span wire:loading wire:target="attachments" class="text-[11px] font-semibold text-[#9A6F26]">Mengunggah...</span>
+                            </div>
+
+                            <label class="flex items-center justify-center gap-2 h-10 px-3 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 hover:bg-stone-100/80 text-xs font-semibold text-stone-600 cursor-pointer transition">
+                                <svg class="w-4 h-4 text-stone-500" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
+                                <span>Pilih gambar (JPG / PNG / WebP)</span>
+                                <input type="file" wire:model="attachments" multiple accept="image/png,image/jpeg,image/webp" class="hidden">
+                            </label>
+                            @error('attachments') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+                            @error('attachments.*') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
+
+                            @if (! empty($attachments))
+                                <div class="grid grid-cols-3 gap-2 mt-2">
+                                    @foreach ($attachments as $idx => $img)
+                                        <div wire:key="temp-att-{{ $idx }}" class="relative group rounded-xl overflow-hidden border border-stone-200 aspect-video bg-stone-100">
+                                            <img src="{{ $img->temporaryUrl() }}" alt="Preview" class="w-full h-full object-cover">
+                                            <button type="button" wire:click="removeTempAttachment({{ $idx }})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/80 text-white text-[10px] flex items-center justify-center hover:bg-red-600 cursor-pointer">&times;</button>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
                     </div>
-                @empty
-                    <div class="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center text-xs text-stone-500">Belum ada tiket bantuan.</div>
-                @endforelse
-            </div>
 
-            @if ($hasTicketsTable && method_exists($tickets, 'hasPages') && $tickets->hasPages())
-                <div class="pt-2">{{ $tickets->links() }}</div>
-            @endif
+                    <!-- Footer Modal -->
+                    <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
+                        <button type="button" @click="closeForm()" class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-bold text-stone-700 transition cursor-pointer">
+                            Batal
+                        </button>
+                        <button type="submit" wire:loading.attr="disabled" wire:target="submitTicket,attachments" class="h-10 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold shadow-sm transition cursor-pointer disabled:opacity-60">
+                            <span wire:loading.remove wire:target="submitTicket">Kirim Tiket Bantuan</span>
+                            <span wire:loading wire:target="submitTicket">Mengirim...</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
-    </div>
+    @endteleport
 
     <!-- MODAL DETAIL TIKET -->
     @if ($showDetailModal && $detail)
@@ -635,15 +762,15 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             @keydown.escape.window="if (!lightboxUrl) closeModal()"
             @click.self="closeModal()"
             style="z-index: 9998;"
-            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
-            :class="closing ? 'opacity-0' : 'opacity-100'"
+            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto"
         >
             <div
                 style="max-height: 90vh;"
-                class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col my-auto transition-all duration-200"
-                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
+                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col my-auto"
             >
-                <div class="px-5 sm:px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-3 bg-stone-50/70 shrink-0">
+                <div class="px-5 sm:px-6 py-4 border-b border-stone-100 flex items-start justify-between gap-3 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 shrink-0">
                     <div class="space-y-1 min-w-0">
                         <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $detail->ticket_code }}</span>
                         <h3 class="text-base font-extrabold text-stone-900">{{ $detail->subject }}</h3>
@@ -766,15 +893,18 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                     </form>
                 </div>
 
-                <div class="px-5 sm:px-6 py-3.5 bg-stone-50 border-t border-stone-200/80 flex items-center justify-between shrink-0">
+                <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between shrink-0">
                     @if ($this->canDeleteTicket($detail))
-                        <button type="button" wire:click="confirmDeleteTicket({{ $detail->id }})" class="text-xs font-bold text-red-600 hover:text-red-700 hover:underline cursor-pointer">
-                            Hapus Tiket
+                        <button type="button" wire:click="confirmDeleteTicket({{ $detail->id }})" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-red-50/80 hover:bg-red-100 border border-red-200/60 hover:border-red-200 text-xs font-bold text-red-600 active:scale-95 transition cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                            </svg>
+                            <span>Hapus Tiket</span>
                         </button>
                     @else
                         <span></span>
                     @endif
-                    <button type="button" @click="closeModal()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-700 cursor-pointer">Tutup</button>
+                    <button type="button" @click="closeModal()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700 active:scale-95 transition cursor-pointer">Tutup</button>
                 </div>
             </div>
         </div>
@@ -784,15 +914,36 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     <!-- MODAL KONFIRMASI HAPUS TIKET -->
     @if ($showDeleteModal)
         @teleport('body')
-        <div style="z-index: 9999;" class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4">
-            <div class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden">
-                <div class="p-6 text-center space-y-2">
+        <div
+            x-data="{
+                closing: false,
+                closeDelete() {
+                    if (this.closing) return;
+                    this.closing = true;
+                    setTimeout(() => { $wire.set('showDeleteModal', false); }, 220);
+                }
+            }"
+            @keydown.escape.window="closeDelete()"
+            @click.self="closeDelete()"
+            style="z-index: 9999;"
+            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto"
+        >
+            <div
+                style="max-height: 90vh;"
+                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto"
+            >
+                <div class="p-6 text-center space-y-2.5">
+                    <div class="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center mx-auto">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
+                    </div>
                     <h3 class="text-base font-extrabold text-stone-900">Hapus Tiket Ini?</h3>
-                    <p class="text-xs text-stone-500">Tiket <span class="font-mono font-bold text-stone-800">{{ $deletingTicketCode }}</span> beserta lampirannya akan dihapus permanen.</p>
+                    <p class="text-xs text-stone-500 leading-relaxed">Tiket <span class="font-mono font-bold text-stone-800">{{ $deletingTicketCode }}</span> beserta lampirannya akan dihapus permanen.</p>
                 </div>
-                <div class="px-6 py-3.5 bg-stone-50 border-t border-stone-200 flex justify-end gap-2">
-                    <button type="button" wire:click="$set('showDeleteModal', false)" class="h-9 px-4 rounded-xl border border-stone-300 bg-white text-xs font-semibold text-stone-700 cursor-pointer">Batal</button>
-                    <button type="button" wire:click="executeDeleteTicket" class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer">Ya, Hapus</button>
+                <div class="px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2">
+                    <button type="button" @click="closeDelete()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-semibold text-stone-700 transition cursor-pointer">Batal</button>
+                    <button type="button" wire:click="executeDeleteTicket" class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer">Ya, Hapus</button>
                 </div>
             </div>
         </div>
