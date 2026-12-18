@@ -3,6 +3,7 @@
 use App\Models\Karyawan;
 use App\Models\WorkOrder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -59,41 +60,45 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             'peminta_id.required' => 'Peminta pekerjaan wajib dipilih.',
         ]);
 
-        $prefix = 'RND-' . date('Y') . '-';
-        $lastCode = WorkOrder::where('ticket_code', 'like', "{$prefix}%")
-            ->orderByDesc('ticket_code')
-            ->value('ticket_code');
-        $nextNum = $lastCode ? ((int) substr($lastCode, strlen($prefix))) + 1 : 1;
+        $workOrder = DB::transaction(function () {
+            $prefix = 'RND-' . date('Y') . '-';
 
-        do {
-            $ticketCode = sprintf('%s%03d', $prefix, $nextNum++);
-        } while (WorkOrder::where('ticket_code', $ticketCode)->exists());
+            $lastCode = WorkOrder::where('ticket_code', 'like', "{$prefix}%")
+                ->lockForUpdate()
+                ->orderByDesc('ticket_code')
+                ->value('ticket_code');
 
-        $peminta = Karyawan::find($this->peminta_id);
+            $nextNum = $lastCode ? ((int) substr($lastCode, strlen($prefix))) + 1 : 1;
+            $ticketCode = sprintf('%s%03d', $prefix, $nextNum);
 
-        $workOrder = WorkOrder::create([
-            'ticket_code' => $ticketCode,
-            'type' => 'rnd',
-            'client_name' => $peminta?->name ?? 'Internal R&D',
-            'product_name' => $this->product_name,
-            'notes' => $this->description ?: null,
-            'peminta_id' => $this->peminta_id,
-            'pic_id' => $this->pic_id ?: null,
-            'status' => 'draft',
-            'user_id' => Auth::id(),
-        ]);
+            $peminta = Karyawan::find($this->peminta_id);
 
-        $pemintaName = $workOrder->peminta?->name ?? 'Tim';
-        $picName = $workOrder->pic?->name ?? 'Belum ditentukan';
+            $wo = WorkOrder::create([
+                'ticket_code' => $ticketCode,
+                'type' => 'rnd',
+                'client_name' => $peminta?->name ?? 'Internal R&D',
+                'product_name' => $this->product_name,
+                'notes' => $this->description ?: null,
+                'peminta_id' => $this->peminta_id,
+                'pic_id' => $this->pic_id ?: null,
+                'status' => 'draft',
+                'user_id' => Auth::id(),
+            ]);
 
-        $workOrder->logs()->create([
-            'user_id' => Auth::id(),
-            'action' => "Pekerjaan R&D [{$ticketCode}] dibuat: {$this->product_name}",
-            'note' => "Peminta: {$pemintaName} • PIC: {$picName}",
-        ]);
+            $pemintaName = $wo->peminta?->name ?? 'Tim';
+            $picName = $wo->pic?->name ?? 'Belum ditentukan';
+
+            $wo->logs()->create([
+                'user_id' => Auth::id(),
+                'action' => "Pekerjaan R&D [{$ticketCode}] dibuat: {$this->product_name}",
+                'note' => "Peminta: {$pemintaName} • PIC: {$picName}",
+            ]);
+
+            return $wo;
+        });
 
         $this->showModal = false;
-        session()->flash('success', "Pekerjaan {$ticketCode} berhasil dibuat.");
+        session()->flash('success', "Pekerjaan {$workOrder->ticket_code} berhasil dibuat.");
     }
 
     public function confirmDelete(int $id): void
@@ -401,7 +406,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                             href="{{ route('work-orders.show', $wo) }}"
                             @click.stop
                             wire:navigate
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#13201B] hover:bg-[#1E332B] text-[11px] font-bold text-white shadow-2xs transition-all active:scale-95 after:content-[''] after:absolute after:inset-0 after:rounded-2xl"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#13201B] hover:bg-[#1E332B] text-[11px] font-bold text-white shadow-2xs transition-all active:scale-95"
                         >
                             <span>Detail</span>
                             <svg class="w-3.5 h-3.5 text-[#E5C185] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
@@ -433,17 +438,17 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                     this.closing = true;
                     setTimeout(() => {
                         $wire.set('showModal', false);
-                    }, 210);
+                    }, 220);
                 }
             }"
             @keydown.escape.window="closeModal()"
             @click.self="closeModal()"
-            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
-            :class="closing ? 'opacity-0' : 'opacity-100'"
+            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
+            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto"
         >
             <div
-                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.35)] overflow-visible my-auto transition-all duration-200"
-                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
+                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.35)] overflow-visible my-auto"
             >
                 <!-- Header Modal -->
                 <div class="px-6 py-5 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-emerald-50/40 rounded-t-3xl">
@@ -641,7 +646,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
                             <button
                                 type="button"
-                                @click="open = !open; $nextTick(() => { if (open)$refs.picSearch?.focus() })"
+                                @click="open = !open; $nextTick(() => { if (open) $refs.picSearch?.focus() })"
                                 class="w-full h-10 px-3.5 rounded-xl border border-stone-300/90 bg-white text-xs text-left flex items-center justify-between gap-2 hover:border-stone-400 focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 outline-none transition cursor-pointer"
                             >
                                 <template x-if="selectedItem">
@@ -749,17 +754,17 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                     this.closing = true;
                     setTimeout(() => {
                         $wire.set('showDeleteModal', false);
-                    }, 210);
+                    }, 220);
                 }
             }"
             @keydown.escape.window="closeDelete()"
             @click.self="closeDelete()"
-            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto transition-opacity duration-200"
-            :class="closing ? 'opacity-0' : 'opacity-100'"
+            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
+            class="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto"
         >
             <div
-                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto transition-all duration-200"
-                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
+                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto"
             >
                 <div class="p-6 text-center space-y-2.5">
                     <div class="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center mx-auto">
@@ -770,7 +775,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
                     <h3 class="text-base font-extrabold text-stone-900">Hapus Pekerjaan Ini?</h3>
                     <p class="text-xs text-stone-500 leading-relaxed">
-                        <span class="font-mono font-bold text-stone-800">{{ $deletingCode }}</span> — {{$deletingName }} akan dihapus permanen beserta seluruh riwayat lognya.
+                        <span class="font-mono font-bold text-stone-800">{{ $deletingCode }}</span> — {{ $deletingName }} akan dihapus permanen beserta seluruh riwayat lognya.
                     </p>
                 </div>
 

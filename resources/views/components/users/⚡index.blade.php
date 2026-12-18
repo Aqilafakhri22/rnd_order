@@ -471,19 +471,19 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                     this.closing = true;
                     setTimeout(() => {
                         $wire.set('showModal', false);
-                    }, 210);
+                    }, 220);
                 }
             }"
             @keydown.escape.window="closeModal()"
             @click.self="closeModal()"
             style="z-index: 9999;"
-            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
-            :class="closing ? 'opacity-0' : 'opacity-100'"
+            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto"
         >
             <div
                 style="max-height: 90vh;"
-                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-lg shadow-2xl flex flex-col overflow-hidden my-auto transition-all duration-200"
-                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
+                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-lg shadow-2xl flex flex-col overflow-hidden my-auto"
             >
                 <!-- Header Modal -->
                 <div class="px-5 sm:px-6 py-4 sm:py-5 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white to-amber-50/40 shrink-0">
@@ -685,19 +685,19 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                     this.closing = true;
                     setTimeout(() => {
                         $wire.set('showDeleteModal', false);
-                    }, 210);
+                    }, 220);
                 }
             }"
             @keydown.escape.window="closeDelete()"
             @click.self="closeDelete()"
             style="z-index: 9999;"
-            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto transition-opacity duration-200"
-            :class="closing ? 'opacity-0' : 'opacity-100'"
+            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto"
         >
             <div
                 style="max-height: 90vh;"
-                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto transition-all duration-200"
-                :class="closing ? 'opacity-0 scale-95' : 'opacity-100 scale-100'"
+                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto"
             >
                 <div class="p-6 text-center space-y-2.5">
                     <div class="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center mx-auto">
