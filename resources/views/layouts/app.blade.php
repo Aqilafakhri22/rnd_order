@@ -381,6 +381,41 @@
         </div>
     </div>
 
+    <script>
+        window.flipDelete = function (gridSelector, eventName, id, deleteFn) {
+            const grid = document.querySelector(gridSelector);
+            const items = grid ? Array.from(grid.querySelectorAll('[data-card]')) : [];
+            const firstRects = new Map(items.map(el => [el.dataset.id, el.getBoundingClientRect()]));
+
+            window.dispatchEvent(new CustomEvent(eventName, { detail: { id: Number(id) } }));
+
+            setTimeout(async () => {
+                await deleteFn();
+
+                requestAnimationFrame(() => {
+                    const newGrid = document.querySelector(gridSelector);
+                    if (!newGrid) return;
+                    const remaining = Array.from(newGrid.querySelectorAll('[data-card]'));
+
+                    remaining.forEach(el => {
+                        const first = firstRects.get(el.dataset.id);
+                        if (!first) return;
+                        const last = el.getBoundingClientRect();
+                        const dx = first.left - last.left;
+                        const dy = first.top - last.top;
+
+                        if (dx !== 0 || dy !== 0) {
+                            el.style.transition = 'none';
+                            el.style.transform = `translate(${dx}px, ${dy}px)`;
+                            el.getBoundingClientRect();
+                            el.style.transition = 'transform 0.35s cubic-bezier(0.22, 1, 0.36, 1)';
+                            el.style.transform = '';
+                        }
+                    });
+                });
+            }, 340);
+        };
+    </script>
     @livewireScripts
 </body>
 </html>

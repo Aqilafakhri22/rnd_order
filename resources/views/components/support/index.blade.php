@@ -502,12 +502,25 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
     <!-- Notifikasi -->
     @if (session('success'))
-        <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 3500)" x-show="show" x-transition class="rounded-xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-sm">
+        <div
+            x-data="{ show: true }"
+            x-init="setTimeout(() => show = false, 3500)"
+            x-show="show"
+            x-transition:enter="transition ease-out duration-250"
+            x-transition:enter-start="opacity-0 translate-y-3 scale-95"
+            x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+            x-transition:leave="transition ease-in duration-200"
+            x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+            x-transition:leave-end="opacity-0 translate-y-2 scale-95"
+            class="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-xl border border-[#C89B54]/30"
+        >
             <div class="flex items-center gap-2.5">
                 <span class="text-[#9EE2C4] font-bold">&#10003;</span>
                 <span>{{ session('success') }}</span>
             </div>
-            <button type="button" @click="show = false" class="text-[#C89B54] font-bold uppercase text-[11px] px-2 py-1 cursor-pointer">OK</button>
+            <button type="button" @click="show = false" class="text-[#C89B54] font-bold uppercase text-[11px] px-1.5 py-0.5 cursor-pointer">
+                OK
+            </button>
         </div>
     @endif
 
@@ -533,6 +546,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
     <!-- Grid Kartu Tiket (3 Kolom) -->
     <div
+        id="grid-support"
         wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
         wire:target="search, activeStatus, setStatus, gotoPage, previousPage, nextPage"
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-card delay-225"
@@ -549,8 +563,13 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             @endphp
             <div
                 wire:key="ticket-{{ $ticket->id }}"
+                data-card="true"
+                data-id="{{ $ticket->id }}"
+                x-data="{ removing: false }"
+                @animate-delete-ticket.window="if (Number($event.detail.id) === {{ $ticket->id }}) removing = true"
                 wire:click="openDetail({{ $ticket->id }})"
-                class="bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer card-hover"
+                :class="removing ? 'card-deleting' : 'card-hover'"
+                class="bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer"
             >
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2">
@@ -1081,7 +1100,14 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 </div>
                 <div class="px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2">
                     <button type="button" @click="closeDelete()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-semibold text-stone-700 transition cursor-pointer">Batal</button>
-                    <button type="button" wire:click="executeDeleteTicket" class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer">Ya, Hapus</button>
+                    <button
+                        type="button"
+                        @click="
+                            closing = true;
+                            window.flipDelete('#grid-support', 'animate-delete-ticket', {{ (int) $deletingTicketId }}, () => $wire.executeDeleteTicket());
+                        "
+                        class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                    >Ya, Hapus</button>
                 </div>
             </div>
         </div>

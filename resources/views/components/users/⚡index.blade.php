@@ -317,14 +317,19 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
             x-data="{ show: true }"
             x-init="setTimeout(() => show = false, 3500)"
             x-show="show"
-            x-transition
-            class="rounded-xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-sm border border-transparent"
+            x-transition:enter="transition ease-out duration-250"
+            x-transition:enter-start="opacity-0 translate-y-3 scale-95"
+            x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+            x-transition:leave="transition ease-in duration-200"
+            x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+            x-transition:leave-end="opacity-0 translate-y-2 scale-95"
+            class="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-xl border border-[#C89B54]/30"
         >
             <div class="flex items-center gap-2.5">
                 <span class="text-[#9EE2C4] font-bold">&#10003;</span>
                 <span>{{ session('success') }}</span>
             </div>
-            <button type="button" @click="show = false" class="text-[#C89B54] font-bold uppercase text-[11px] px-2 py-1 cursor-pointer">
+            <button type="button" @click="show = false" class="text-[#C89B54] font-bold uppercase text-[11px] px-1.5 py-0.5 cursor-pointer">
                 OK
             </button>
         </div>
@@ -377,7 +382,7 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                         <th class="py-3 px-4 text-right">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-stone-100 text-xs">
+                <tbody id="grid-users" class="divide-y divide-stone-100 text-xs">
                     @forelse ($users as $user)
                         @php
                             $badgeStyle = match ($user->role) {
@@ -401,7 +406,15 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                             };
                         @endphp
 
-                        <tr wire:key="user-{{ $user->id }}" class="hover:bg-stone-50/90 transition-all duration-150">
+                        <tr
+                            wire:key="user-{{ $user->id }}"
+                            data-card="true"
+                            data-id="{{ $user->id }}"
+                            x-data="{ removing: false }"
+                            @animate-delete-user.window="if (Number($event.detail.id) === {{ $user->id }}) removing = true"
+                            :class="removing ? 'card-deleting' : ''"
+                            class="hover:bg-stone-50/90 transition-all duration-150"
+                        >
                             <td class="py-3 px-4 font-bold text-stone-900 whitespace-nowrap">
                                 <div class="flex items-center gap-3">
                                     <span class="w-8 h-8 rounded-full font-extrabold text-xs flex items-center justify-center shrink-0 {{ $avatarStyle }}">
@@ -722,7 +735,12 @@ new #[Title('Tim & Akses — E-ONE 1Souvenir')] class extends Component
                     </button>
                     <button
                         type="button"
-                        wire:click="executeDelete"
+                        @click="
+                            const id = {{ (int) $deletingId }};
+                            closing = true;
+                            window.dispatchEvent(new CustomEvent('animate-delete-user', { detail: { id } }));
+                            setTimeout(() => { $wire.executeDelete(); }, 340);
+                        "
                         class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
                     >
                         Ya, Hapus
