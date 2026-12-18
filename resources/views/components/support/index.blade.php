@@ -47,15 +47,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
     public function canDeleteTicket(?object $ticket): bool
     {
-        if (! $ticket) {
-            return false;
-        }
-
-        if ($this->isAdmin) {
-            return true;
-        }
-
-        return (int) $ticket->user_id === (int) Auth::id() && $ticket->status === 'open';
+        return $ticket !== null && $this->isAdmin;
     }
 
     public function setStatus(string $status): void
@@ -294,7 +286,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     {
         $ticket = DB::table('support_tickets')->where('id', $id)->first();
         if (! $this->canDeleteTicket($ticket)) {
-            abort(403, 'Anda tidak memiliki izin menghapus tiket ini.');
+            abort(403, 'Hanya Administrator yang dapat menghapus tiket ini.');
         }
 
         $this->deletingTicketId = (int) $ticket->id;
@@ -311,12 +303,28 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
         $ticket = DB::table('support_tickets')->where('id', $this->deletingTicketId)->first();
         if (! $this->canDeleteTicket($ticket)) {
-            abort(403);
+            abort(403, 'Hanya Administrator yang dapat menghapus tiket ini.');
         }
 
+        // Hapus lampiran utama tiket
         if (! empty($ticket->attachments)) {
             foreach (json_decode($ticket->attachments, true) ?? [] as $path) {
                 Storage::disk('public')->delete($path);
+            }
+        }
+
+        // Hapus juga lampiran yang ada di balasan tiket
+        if (Schema::hasTable('support_ticket_replies') && Schema::hasColumn('support_ticket_replies', 'attachments')) {
+            [$fkColumn] = $this->resolveReplyColumns();
+            $replyAttachmentsList = DB::table('support_ticket_replies')
+                ->where($fkColumn, $ticket->id)
+                ->whereNotNull('attachments')
+                ->pluck('attachments');
+
+            foreach ($replyAttachmentsList as $json) {
+                foreach (json_decode($json, true) ?? [] as $path) {
+                    Storage::disk('public')->delete($path);
+                }
             }
         }
 
@@ -980,17 +988,21 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                         @endif
 
                         <div class="flex items-center justify-between gap-2">
-                            <label class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer transition">
-                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Z" /></svg>
-                                <span>Lampirkan Foto</span>
-                                <input type="file" wire:model="replyAttachments" multiple accept="image/png,image/jpeg,image/webp" class="hidden">
-                            </label>
+                            <div class="flex items-center gap-2">
+                                <label class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer transition">
+                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Z" /></svg>
+                                    <span>Lampirkan Foto</span>
+                                    <input type="file" wire:model="replyAttachments" multiple accept="image/png,image/jpeg,image/webp" class="hidden">
+                                </label>
+                                <span wire:loading wire:target="replyAttachments" class="text-[11px] font-semibold text-[#9A6F26]">Mengunggah...</span>
+                            </div>
 
                             <button type="submit" wire:loading.attr="disabled" wire:target="sendReply,replyAttachments" class="h-9 px-4 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-bold cursor-pointer disabled:opacity-60">
                                 <span wire:loading.remove wire:target="sendReply">Kirim Balasan</span>
                                 <span wire:loading wire:target="sendReply">Mengirim...</span>
                             </button>
                         </div>
+                        @error('replyAttachments') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
                         @error('replyAttachments.*') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
                     </form>
                 </div>
