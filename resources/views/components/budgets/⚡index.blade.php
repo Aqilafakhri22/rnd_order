@@ -17,7 +17,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public string $search = '';
 
     // Form Modal
-    public bool $showModal = false;
     public ?int $editingId = null;
 
     public string $type = 'anggaran';
@@ -28,7 +27,9 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public string $notes = '';
 
     // Rincian Item
-    public array $items = [];
+    public array $items = [
+        ['item_name' => '', 'amount' => '', 'note' => ''],
+    ];
 
     // Modal Detail
     public bool $showDetailModal = false;
@@ -72,7 +73,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $this->items = [
             ['item_name' => '', 'amount' => '', 'note' => ''],
         ];
-        $this->showModal = true;
     }
 
     public function addItemRow(): void
@@ -171,8 +171,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return $generatedCode;
         });
 
-        $this->showModal = false;
         session()->flash('success', "{$code} berhasil disimpan.");
+        $this->dispatch('budget-form-saved');
     }
 
     public function openDetail(int $id): void
@@ -308,7 +308,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 };
 ?>
 
-<div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
+<div x-data="{ openForm(type) { $dispatch('budget-form-open'); $wire.openCreateModal(type); } }" class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
     <!-- Hero Banner -->
     <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20 animate-card">
         <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/35 blur-3xl pointer-events-none animate-glow"></div>
@@ -324,11 +324,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
-                <button type="button" wire:click="openCreateModal('pembelian_langsung')" class="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-2 transition active:scale-95 hover:-translate-y-0.5 cursor-pointer">
+                <button type="button" @click="openForm('pembelian_langsung')" class="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-2 transition active:scale-95 hover:-translate-y-0.5 cursor-pointer">
                     <span class="text-[#C89B54] font-extrabold">+</span>
                     <span>Pembelian Langsung</span>
                 </button>
-                <button type="button" wire:click="openCreateModal('anggaran')" class="h-10 px-4 rounded-xl bg-[#9EE2C4] hover:bg-[#b0ebd1] text-[#11241C] text-xs font-extrabold flex items-center gap-2 transition active:scale-95 hover:-translate-y-0.5 shadow-lg shadow-black/20 cursor-pointer">
+                <button type="button" @click="openForm('anggaran')" class="h-10 px-4 rounded-xl bg-[#9EE2C4] hover:bg-[#b0ebd1] text-[#11241C] text-xs font-extrabold flex items-center gap-2 transition active:scale-95 hover:-translate-y-0.5 shadow-lg shadow-black/20 cursor-pointer">
                     <span>+ Anggaran</span>
                 </button>
             </div>
@@ -428,7 +428,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 $percent = $limit > 0 ? min(100, round(($used / $limit) * 100)) : 0;
             @endphp
 
-            <div wire:key="budget-{{ $budget->id }}" class="bg-white border border-stone-200/90 rounded-2xl p-5 flex flex-col justify-between space-y-4 hover:border-stone-300 shadow-2xs card-hover">
+            <div
+                wire:key="budget-{{ $budget->id }}"
+                wire:click="openDetail({{ $budget->id }})"
+                class="bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer card-hover"
+            >
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-mono text-[11px] font-bold text-stone-500">{{ $budget->code }}</span>
@@ -457,7 +461,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         </p>
 
                         @if ($budget->workOrder)
-                            <a href="{{ route('work-orders.show', $budget->workOrder) }}" wire:navigate class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#172620]/5 hover:bg-[#172620]/10 border border-[#172620]/10 text-xs transition group" title="{{ $budget->workOrder->ticket_code }} — {{ $budget->workOrder->product_name }}">
+                            <a href="{{ route('work-orders.show', $budget->workOrder) }}" wire:navigate @click.stop class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#172620]/5 hover:bg-[#172620]/10 border border-[#172620]/10 text-xs transition group" title="{{ $budget->workOrder->ticket_code }} — {{ $budget->workOrder->product_name }}">
                                 <svg class="w-3.5 h-3.5 text-[#9A6F26] shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" /></svg>
                                 <span class="font-mono text-[10px] font-bold text-[#9A6F26] shrink-0">{{ $budget->workOrder->ticket_code }}</span>
                                 <span class="truncate font-semibold text-stone-800 group-hover:underline">{{ $budget->workOrder->product_name }}</span>
@@ -501,9 +505,37 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     @endif
                 </div>
 
-                <div class="pt-3 border-t border-stone-100 flex items-center justify-between">
-                    <span class="text-[11px] text-stone-400 font-mono">{{ $budget->created_at->timezone('Asia/Jakarta')->format('d M Y • H:i') }} WIB</span>
-                    <button type="button" wire:click="openDetail({{ $budget->id }})" class="text-xs font-bold text-[#172620] hover:underline cursor-pointer">Detail &rarr;</button>
+                <div class="pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2">
+                    <span class="text-[11px] text-stone-400 font-mono">
+                        {{ $budget->created_at->timezone('Asia/Jakarta')->format('d M Y • H:i') }} WIB
+                    </span>
+
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            @click.stop
+                            wire:click.stop="confirmDelete({{ $budget->id }})"
+                            class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
+                            title="Hapus Catatan"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                            </svg>
+                            <span>Hapus</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            @click.stop
+                            wire:click.stop="openDetail({{ $budget->id }})"
+                            class="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#13201B] hover:bg-[#1E332B] text-[11px] font-bold text-white shadow-2xs transition-all active:scale-95 cursor-pointer"
+                        >
+                            <span>Detail</span>
+                            <svg class="w-3.5 h-3.5 text-[#E5C185] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
             </div>
         @empty
@@ -516,26 +548,35 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     @endif
 
     <!-- MODAL FORM -->
-    @if ($showModal)
-        @teleport('body')
+    @teleport('body')
         <div
             x-data="{
-                closing: false,
-                closeModal() {
-                    if (this.closing) return;
-                    this.closing = true;
-                    setTimeout(() => { $wire.set('showModal', false); }, 220);
-                }
+                formOpen: false,
+                closeForm() { this.formOpen = false; }
             }"
-            @keydown.escape.window="closeModal()"
-            @click.self="closeModal()"
-            style="z-index: 9999;"
-            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
+            @budget-form-open.window="formOpen = true"
+            @budget-form-saved.window="closeForm()"
+            @keydown.escape.window="if (formOpen) closeForm()"
+            @click.self="closeForm()"
+            x-show="formOpen"
+            x-transition:enter="transition ease-out duration-150"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition ease-in duration-120"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            style="display: none; z-index: 9999;"
             class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-3 sm:p-4 overflow-y-auto"
         >
             <div
+                x-show="formOpen"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 scale-95 translate-y-2"
+                x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                x-transition:leave="transition ease-in duration-120"
+                x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                x-transition:leave-end="opacity-0 scale-95 translate-y-2"
                 style="max-height: 90vh;"
-                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
                 class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-2xl shadow-2xl flex flex-col my-auto overflow-hidden"
             >
                 <!-- Header Modal -->
@@ -549,7 +590,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             <p class="text-xs text-stone-500 mt-0.5">Catat alokasi dana R&amp;D atau transaksi pembelian langsung beserta rincian itemnya.</p>
                         </div>
                     </div>
-                    <button type="button" @click="closeModal()" class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-400 hover:text-stone-900 hover:border-stone-300 hover:bg-stone-50 active:scale-90 flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0" title="Tutup">
+                    <button type="button" @click="closeForm()" class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-400 hover:text-stone-900 hover:border-stone-300 hover:bg-stone-50 active:scale-90 flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0" title="Tutup">
                         <svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                     </button>
                 </div>
@@ -765,7 +806,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
                 <!-- Footer Modal -->
                 <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
-                    <button type="button" @click="closeModal()" class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-bold text-stone-700 transition cursor-pointer">Batal</button>
+                    <button type="button" @click="closeForm()" class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-bold text-stone-700 transition cursor-pointer">Batal</button>
                     <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="h-10 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60">
                         <span wire:loading.remove wire:target="save">Simpan Catatan</span>
                         <span wire:loading wire:target="save">Menyimpan...</span>
@@ -773,8 +814,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 </div>
             </div>
         </div>
-        @endteleport
-    @endif
+    @endteleport
 
     <!-- MODAL DETAIL -->
     @if ($showDetailModal && $selectedBudget)
@@ -783,6 +823,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             $budgetLimit = (int) $selectedBudget->limit_amount;
             $currentRemaining = $budgetLimit - $currentUsed;
             $isBudgetType = $selectedBudget->type === 'anggaran';
+            $percent = ($isBudgetType && $budgetLimit > 0) ? min(100, round(($currentUsed / $budgetLimit) * 100)) : 0;
         @endphp
         @teleport('body')
         <div
@@ -803,56 +844,133 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             <div
                 style="max-height: 90vh;"
                 :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
-                class="bg-white border border-stone-200 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col my-auto"
+                class="bg-white border border-stone-200/90 rounded-3xl w-full max-w-xl shadow-[0_25px_65px_-15px_rgba(19,32,27,0.35)] overflow-hidden flex flex-col my-auto"
             >
-                <div class="px-5 sm:px-6 py-4 border-b border-stone-100 flex items-center justify-between gap-3 bg-stone-50/60 shrink-0">
-                    <div class="space-y-1 min-w-0">
-                        <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $selectedBudget->code }}</span>
-                        <h3 class="text-base font-extrabold text-stone-900 truncate">{{ $selectedBudget->title }}</h3>
-                        <p class="text-xs text-stone-500">Peminta: <strong class="text-stone-800">{{ $selectedBudget->peminta?->name ?? '—' }}</strong></p>
-                        @if ($selectedBudget->workOrder)
-                            <p class="text-xs text-stone-500 truncate">Pekerjaan R&amp;D: <a href="{{ route('work-orders.show', $selectedBudget->workOrder) }}" wire:navigate class="font-semibold text-[#172620] hover:underline">{{ $selectedBudget->workOrder->ticket_code }} — {{ $selectedBudget->workOrder->product_name }}</a></p>
-                        @endif
+                <!-- Header Modal -->
+                <div class="px-5 sm:px-6 py-4 sm:py-5 border-b border-stone-100 flex items-start justify-between gap-4 bg-gradient-to-r from-stone-50/90 via-white {{ $isBudgetType ? 'to-amber-50/40' : 'to-sky-50/40' }} shrink-0">
+                    <div class="flex items-start gap-3.5 min-w-0">
+                        <div class="w-10 h-10 rounded-2xl bg-[#172620] {{ $isBudgetType ? 'text-[#E5C185]' : 'text-[#9EE2C4]' }} flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                            @if ($isBudgetType)
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" />
+                                </svg>
+                            @else
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
+                                </svg>
+                            @endif
+                        </div>
+
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-mono text-[11px] font-bold text-[#9A6F26]">{{ $selectedBudget->code }}</span>
+                                @if ($isBudgetType)
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Anggaran</span>
+                                @else
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">Pembelian Langsung</span>
+                                @endif
+                            </div>
+                            <h3 class="text-base font-extrabold text-stone-900 tracking-tight truncate">{{ $selectedBudget->title }}</h3>
+
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5 text-xs text-stone-500">
+                                <span class="inline-flex items-center gap-1.5">
+                                    <span>Peminta:</span>
+                                    @if ($selectedBudget->peminta)
+                                        <span class="px-1.5 py-0.5 rounded bg-stone-100 border border-stone-200/80 font-mono text-[10px] font-bold text-stone-700">{{ $selectedBudget->peminta->inisial }}</span>
+                                        <strong class="text-stone-800">{{ $selectedBudget->peminta->name }}</strong>
+                                    @else
+                                        <span>—</span>
+                                    @endif
+                                </span>
+
+                                @if ($selectedBudget->workOrder)
+                                    <a
+                                        href="{{ route('work-orders.show', $selectedBudget->workOrder) }}"
+                                        wire:navigate
+                                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#172620]/5 hover:bg-[#172620]/10 border border-[#172620]/10 text-[11px] font-semibold text-[#172620] transition"
+                                    >
+                                        <span class="font-mono text-[10px] font-bold text-[#9A6F26]">{{ $selectedBudget->workOrder->ticket_code }}</span>
+                                        <span class="truncate max-w-[160px] sm:max-w-[200px]">{{ $selectedBudget->workOrder->product_name }}</span>
+                                    </a>
+                                @endif
+                            </div>
+                        </div>
                     </div>
-                    <button type="button" @click="closeDetail()" class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-500 hover:text-stone-900 active:scale-90 flex items-center justify-center transition cursor-pointer shrink-0">
-                        <svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+
+                    <button
+                        type="button"
+                        @click="closeDetail()"
+                        class="group w-8 h-8 rounded-xl border border-stone-200 bg-white text-stone-400 hover:text-stone-900 hover:border-stone-300 hover:bg-stone-50 active:scale-90 flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0"
+                        title="Tutup"
+                    >
+                        <svg class="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
                     </button>
                 </div>
 
+                <!-- Body Modal -->
                 <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
                     @if (session('detail_success'))
-                        <div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2 text-xs font-semibold">
-                            &#10003; {{ session('detail_success') }}
+                        <div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2">
+                            <span class="text-emerald-600 font-bold">&#10003;</span>
+                            <span>{{ session('detail_success') }}</span>
                         </div>
                     @endif
 
+                    <!-- Ringkasan Nominal -->
                     @if ($isBudgetType)
-                        <div class="grid grid-cols-3 gap-2 sm:gap-3 p-3 sm:p-3.5 rounded-xl {{ $currentRemaining < 0 ? 'bg-red-50/50 border-red-200' : 'bg-stone-50 border-stone-200' }} border text-center">
-                            <div>
-                                <span class="text-[11px] text-stone-500 block">Batas</span>
-                                <span class="font-mono text-[11px] sm:text-xs font-extrabold text-stone-900">Rp {{ number_format($budgetLimit, 0, ',', '.') }}</span>
+                        <div class="p-4 rounded-2xl {{ $currentRemaining < 0 ? 'bg-red-50/50 border-red-200/80' : 'bg-stone-50/90 border-stone-200/80' }} border space-y-3">
+                            <div class="grid grid-cols-3 gap-2 sm:gap-3 text-center">
+                                <div>
+                                    <span class="text-[11px] font-medium text-stone-500 block">Batas</span>
+                                    <span class="font-mono text-xs sm:text-sm font-extrabold text-stone-900 mt-0.5 block">Rp {{ number_format($budgetLimit, 0, ',', '.') }}</span>
+                                </div>
+                                <div class="border-x border-stone-200/80 px-1">
+                                    <span class="text-[11px] font-medium text-stone-500 block">Terpakai</span>
+                                    <span class="font-mono text-xs sm:text-sm font-extrabold text-amber-700 mt-0.5 block">Rp {{ number_format($currentUsed, 0, ',', '.') }}</span>
+                                </div>
+                                <div>
+                                    <span class="text-[11px] font-medium text-stone-500 block">{{ $currentRemaining < 0 ? 'Defisit' : 'Sisa' }}</span>
+                                    <span class="font-mono text-xs sm:text-sm font-extrabold {{ $currentRemaining < 0 ? 'text-red-600' : 'text-emerald-700' }} mt-0.5 block">Rp {{ number_format(abs($currentRemaining), 0, ',', '.') }}</span>
+                                </div>
                             </div>
-                            <div>
-                                <span class="text-[11px] text-stone-500 block">Terpakai</span>
-                                <span class="font-mono text-[11px] sm:text-xs font-extrabold text-amber-700">Rp {{ number_format($currentUsed, 0, ',', '.') }}</span>
+                            <div class="w-full h-1.5 rounded-full bg-stone-200/80 overflow-hidden">
+                                <div class="h-full rounded-full {{ $currentRemaining < 0 ? 'bg-red-600' : 'bg-[#172620]' }} transition-all duration-500" style="width: {{ $percent }}%"></div>
                             </div>
+                        </div>
+                    @else
+                        <div class="px-4 py-3.5 rounded-2xl bg-sky-50/60 border border-sky-200/70 flex items-center justify-between gap-3">
                             <div>
-                                <span class="text-[11px] text-stone-500 block">{{ $currentRemaining < 0 ? 'Defisit' : 'Sisa' }}</span>
-                                <span class="font-mono text-[11px] sm:text-xs font-extrabold {{ $currentRemaining < 0 ? 'text-red-600' : 'text-emerald-700' }}">Rp {{ number_format(abs($currentRemaining), 0, ',', '.') }}</span>
+                                <span class="text-[11px] font-semibold text-sky-900/70 block">Total Pengeluaran</span>
+                                <span class="text-[11px] text-sky-800/70">{{ $selectedBudget->items->count() }} item tercatat</span>
                             </div>
+                            <span class="font-mono text-lg font-extrabold text-sky-950">Rp {{ number_format($currentUsed, 0, ',', '.') }}</span>
                         </div>
                     @endif
 
-                    <div class="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden">
-                        @foreach ($selectedBudget->items as $item)
-                            <div wire:key="detail-item-{{ $item->id }}" class="p-3 flex items-center justify-between gap-3 text-xs bg-white">
-                                <div class="min-w-0">
-                                    <p class="font-bold text-stone-900 truncate">{{ $item->item_name }}</p>
-                                    <p class="text-[11px] text-stone-400 font-mono">{{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB @if ($item->note)&middot; <span class="font-sans text-stone-500">{{ $item->note }}</span>@endif</p>
+                    <!-- Daftar Item -->
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between px-0.5">
+                            <span class="text-xs font-extrabold text-stone-800">Rincian Item</span>
+                            <span class="text-[11px] font-mono text-stone-400">{{ $selectedBudget->items->count() }} item</span>
+                        </div>
+                        <div class="divide-y divide-stone-100 border border-stone-200/90 rounded-2xl overflow-hidden shadow-2xs">
+                            @foreach ($selectedBudget->items as $item)
+                                <div wire:key="detail-item-{{ $item->id }}" class="px-4 py-3 flex items-center justify-between gap-3 text-xs bg-white hover:bg-stone-50/60 transition">
+                                    <div class="min-w-0 space-y-0.5">
+                                        <p class="font-bold text-stone-900 truncate">{{ $item->item_name }}</p>
+                                        <p class="text-[11px] text-stone-400 font-mono">
+                                            {{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
+                                            @if ($item->note)
+                                                &middot; <span class="font-sans text-stone-500">{{ $item->note }}</span>
+                                            @endif
+                                        </p>
+                                    </div>
+                                    <span class="font-mono font-extrabold text-stone-800 shrink-0">Rp {{ number_format($item->amount, 0, ',', '.') }}</span>
                                 </div>
-                                <span class="font-mono font-bold text-stone-800 shrink-0">Rp {{ number_format($item->amount, 0, ',', '.') }}</span>
-                            </div>
-                        @endforeach
+                            @endforeach
+                        </div>
                     </div>
 
                     <!-- Form Tambah Item + Indikator Over-Budget Real-Time -->
@@ -868,13 +986,27 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             get overBy() { return Math.max(0, this.projectedTotal - this.limit); },
                             get isOverBudget() { return this.isAnggaran && this.limit > 0 && this.projectedTotal > this.limit; }
                         }"
-                        class="p-3.5 rounded-xl bg-stone-50 border border-stone-200 space-y-2.5"
+                        class="p-4 rounded-2xl bg-stone-50/90 border border-stone-200/90 space-y-3"
                     >
-                        <span class="text-xs font-bold text-stone-800 block">+ Tambah Item</span>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <input wire:model="newItemName" type="text" placeholder="Buat apa" class="h-9 sm:h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-extrabold text-stone-900 flex items-center gap-1.5">
+                                <span class="w-5 h-5 rounded-md bg-[#172620] text-[#9EE2C4] flex items-center justify-center text-[11px] font-bold">+</span>
+                                <span>Tambah Item Baru</span>
+                            </span>
+                        </div>
 
-                            <div wire:ignore>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div class="sm:col-span-2">
+                                <input
+                                    wire:model="newItemName"
+                                    type="text"
+                                    placeholder="Nama item / buat apa (contoh: Beli kabel USB-C)"
+                                    class="w-full h-9 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                                >
+                            </div>
+
+                            <div wire:ignore class="relative">
+                                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Rp</span>
                                 <input
                                     type="text"
                                     inputmode="numeric"
@@ -886,11 +1018,18 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                         draftAmount = digits ? Number(digits) : 0;
                                         $wire.set('newItemAmount', digits, false);
                                     "
-                                    class="w-full h-9 sm:h-8 px-2.5 rounded-lg border border-stone-300 bg-white font-mono placeholder:font-sans text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620]"
+                                    class="w-full h-9 pl-10 pr-3 rounded-xl border border-stone-300/90 bg-white font-mono placeholder:font-sans text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
                                 >
                             </div>
 
-                            <input wire:model="newItemNote" type="text" placeholder="Catatan" class="h-9 sm:h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-base sm:text-xs text-stone-900 outline-none focus:border-[#172620]">
+                            <div>
+                                <input
+                                    wire:model="newItemNote"
+                                    type="text"
+                                    placeholder="Catatan (opsional)"
+                                    class="w-full h-9 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                                >
+                            </div>
                         </div>
 
                         @error('newItemName') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
@@ -913,20 +1052,39 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             </div>
                         </div>
 
-                        <button
-                            type="submit"
-                            wire:loading.attr="disabled"
-                            wire:target="addExpenseItem"
-                            class="h-9 sm:h-8 px-3.5 rounded-lg text-white text-xs font-semibold active:scale-95 transition cursor-pointer disabled:opacity-60"
-                            :class="isOverBudget ? 'bg-red-600 hover:bg-red-700' : 'bg-[#172620] hover:bg-[#21362D]'"
-                            x-text="isOverBudget ? 'Tetap Tambah (Over-Budget)' : 'Tambah'"
-                        ></button>
+                        <div class="flex justify-end">
+                            <button
+                                type="submit"
+                                wire:loading.attr="disabled"
+                                wire:target="addExpenseItem"
+                                class="h-9 px-4 rounded-xl text-white text-xs font-bold active:scale-95 shadow-2xs transition cursor-pointer disabled:opacity-60"
+                                :class="isOverBudget ? 'bg-red-600 hover:bg-red-700' : 'bg-[#172620] hover:bg-[#21362D]'"
+                                x-text="isOverBudget ? 'Tetap Tambah (Over-Budget)' : '+ Tambah Item'"
+                            ></button>
+                        </div>
                     </form>
                 </div>
 
+                <!-- Footer Modal -->
                 <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between shrink-0">
-                    <button type="button" wire:click="confirmDelete({{ $selectedBudget->id }})" class="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer">Hapus</button>
-                    <button type="button" @click="closeDetail()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-700 active:scale-95 transition cursor-pointer">Tutup</button>
+                    <button
+                        type="button"
+                        wire:click="confirmDelete({{ $selectedBudget->id }})"
+                        class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-red-50/80 hover:bg-red-100 border border-red-200/60 hover:border-red-200 text-xs font-bold text-red-600 active:scale-95 transition cursor-pointer"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                        </svg>
+                        <span>Hapus</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="closeDetail()"
+                        class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700 active:scale-95 transition cursor-pointer"
+                    >
+                        Tutup
+                    </button>
                 </div>
             </div>
         </div>
