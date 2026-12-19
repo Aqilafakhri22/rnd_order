@@ -500,28 +500,36 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         </button>
     </div>
 
-    <!-- Notifikasi -->
+    <!-- Notifikasi Pojok Kanan Bawah -->
     @if (session('success'))
-        <div
-            x-data="{ show: true }"
-            x-init="setTimeout(() => show = false, 3500)"
-            x-show="show"
-            x-transition:enter="transition ease-out duration-250"
-            x-transition:enter-start="opacity-0 translate-y-3 scale-95"
-            x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-            x-transition:leave="transition ease-in duration-200"
-            x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-            x-transition:leave-end="opacity-0 translate-y-2 scale-95"
-            class="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-xl border border-[#C89B54]/30"
-        >
-            <div class="flex items-center gap-2.5">
-                <span class="text-[#9EE2C4] font-bold">&#10003;</span>
-                <span>{{ session('success') }}</span>
+        @teleport('body')
+            <div
+                wire:key="flash-{{ md5(session('success') . microtime()) }}"
+                x-data="{ show: true }"
+                x-init="setTimeout(() => show = false, 3500)"
+                x-show="show"
+                x-transition:enter="transition ease-out duration-250"
+                x-transition:enter-start="opacity-0 translate-y-4 scale-95"
+                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                x-transition:leave="transition ease-in duration-200"
+                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                x-transition:leave-end="opacity-0 translate-y-3 scale-95"
+                style="z-index: 9999;"
+                class="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 w-[calc(100%-1.5rem)] sm:w-auto sm:max-w-sm rounded-2xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-2xl border border-[#C89B54]/40"
+            >
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-5 h-5 rounded-full bg-[#9EE2C4]/20 text-[#9EE2C4] flex items-center justify-center font-bold shrink-0">&#10003;</span>
+                    <span class="leading-snug">{{ session('success') }}</span>
+                </div>
+                <button
+                    type="button"
+                    @click="show = false"
+                    class="text-[#C89B54] hover:text-[#E5C185] font-bold uppercase text-[11px] px-1.5 py-0.5 cursor-pointer shrink-0"
+                >
+                    OK
+                </button>
             </div>
-            <button type="button" @click="show = false" class="text-[#C89B54] font-bold uppercase text-[11px] px-1.5 py-0.5 cursor-pointer">
-                OK
-            </button>
-        </div>
+        @endteleport
     @endif
 
     @if (session('error'))
