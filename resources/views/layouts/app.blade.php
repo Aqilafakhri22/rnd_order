@@ -15,7 +15,6 @@
             display: none !important;
         }
 
-        /* Warna garis loading tipis di atas layar sesuai tema E-ONE */
         :root {
             --livewire-progress-bar-color: #C89B54;
         }
@@ -34,7 +33,7 @@
     x-on:livewire:navigated.window="sidebarOpen = false"
     class="min-h-screen bg-[#F5F5F3] text-stone-900 antialiased selection:bg-[#172620] selection:text-white"
 >
-    <!-- Backdrop Mobile Sidebar (z-index: 40) -->
+    <!-- Backdrop Mobile Sidebar -->
     <div
         x-cloak
         x-show="sidebarOpen"
@@ -45,7 +44,7 @@
     ></div>
 
     <div class="flex min-h-screen">
-        <!-- SIDEBAR (z-index: 50 — di atas backdrop mobile) -->
+        <!-- SIDEBAR -->
         @php
             $authUser = auth()->user();
             $isAdmin = ($authUser?->role ?? null) === 'admin'
@@ -148,7 +147,7 @@
                                     window.__eonePillReady = true;
 
                                     if (instant && pill) {
-                                        pill.offsetHeight; // force reflow
+                                        pill.offsetHeight;
                                         pill.style.transition = '';
                                     }
                                 } else {
@@ -312,7 +311,7 @@
         <!-- KONTEN KANAN -->
         <div class="flex-1 flex flex-col min-w-0 min-h-screen">
             <!-- TOPBAR -->
-            <header class="bg-white/90 backdrop-blur-md border-b border-stone-200/80 sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
+            <header class="bg-white/95 border-b border-stone-200/80 sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
                 <div class="flex items-center gap-2.5">
                     <button
                         type="button"
@@ -381,6 +380,32 @@
         </div>
     </div>
 
+    @php
+        $activeTab = match (true) {
+            request()->routeIs('dashboard') => 0,
+            request()->routeIs('work-orders.*') => 1,
+            request()->routeIs('budgets.*') => 2,
+            request()->routeIs('support.*') => 3,
+            default => 0,
+        };
+    @endphp
+
+    <nav
+        x-data="{ active: {{ $activeTab }} }"
+        aria-label="Navigasi Utama"
+        class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 p-1.5 rounded-full bg-stone-900/90 border border-white/15 shadow-2xl flex items-center gap-1 lg:hidden"
+    >
+        <div
+            class="liquid-glass-nav-pill absolute top-1.5 bottom-1.5 w-24 rounded-full pointer-events-none transition-transform duration-400 ease-[cubic-bezier(0.34,1.4,0.64,1)]"
+            :style="`transform: translateX(${active * 6.25}rem)`"
+        ></div>
+
+        <a href="{{ $dashUrl }}" wire:navigate @click="active = 0" class="relative z-10 w-24 py-2 text-center rounded-full text-xs font-bold text-white transition">Beranda</a>
+        <a href="{{ $woUrl }}" wire:navigate @click="active = 1" class="relative z-10 w-24 py-2 text-center rounded-full text-xs font-bold text-white transition">Pekerjaan</a>
+        <a href="{{ $budgetsUrl }}" wire:navigate @click="active = 2" class="relative z-10 w-24 py-2 text-center rounded-full text-xs font-bold text-white transition">Anggaran</a>
+        <a href="{{ $supportUrl }}" wire:navigate @click="active = 3" class="relative z-10 w-24 py-2 text-center rounded-full text-xs font-bold text-white transition">Support</a>
+    </nav>
+
     <script>
         window.flipDelete = function (gridSelector, eventName, id, deleteFn) {
             const grid = document.querySelector(gridSelector);
@@ -413,9 +438,58 @@
                         }
                     });
                 });
-            }, 340);
+            }, 320);
         };
     </script>
+
     @livewireScripts
+
+    <!-- Clear Liquid Glass Toast (Pojok Kanan Bawah) -->
+    <div
+        x-data="{
+            show: false,
+            message: '',
+            timer: null,
+            open(msg) {
+                if (!msg) return;
+                this.message = msg;
+                this.show = true;
+                clearTimeout(this.timer);
+                this.timer = setTimeout(() => {
+                    this.show = false;
+                }, 3500);
+            },
+            init() {
+                @if (session('success'))
+                    this.open(@js(session('success')));
+                @endif
+            }
+        }"
+        @notify.window="open($event.detail.message)"
+        x-show="show"
+        x-cloak
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0 translate-y-2"
+        x-transition:enter-end="opacity-100 translate-y-0"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="opacity-100 translate-y-0"
+        x-transition:leave-end="opacity-0 translate-y-2"
+        class="liquid-glass-clear rounded-full px-4 py-2.5 flex items-center justify-between gap-3.5 text-xs text-[#13201B] max-w-sm"
+    >
+        <div class="relative z-10 flex items-center gap-2.5 min-w-0">
+            <span class="w-5 h-5 rounded-full bg-[#172620] text-[#9EE2C4] flex items-center justify-center text-[11px] font-bold shrink-0 shadow-2xs">
+                &#10003;
+            </span>
+            <span class="truncate font-bold tracking-tight" x-text="message"></span>
+        </div>
+
+        <button
+            type="button"
+            @click="show = false"
+            class="relative z-10 text-[#9A6F26] hover:text-[#13201B] font-extrabold uppercase text-[11px] px-2 py-0.5 rounded-full hover:bg-black/5 transition cursor-pointer shrink-0"
+        >
+            OK
+        </button>
+    </div>
 </body>
 </html>

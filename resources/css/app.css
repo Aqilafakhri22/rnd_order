@@ -13,61 +13,52 @@
 }
 
 /* =========================================================
-   ANIMASI HALAMAN & VIEW TRANSITIONS
+   ANIMASI HALAMAN & VIEW TRANSITIONS (GPU-ONLY, TANPA BLUR)
    ========================================================= */
 @keyframes pageFadeSlide {
-    0% { opacity: 0; transform: translateY(14px) scale(0.988); filter: blur(2px); }
-    100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    0% { opacity: 0; transform: translateY(10px) scale(0.992); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes cardPop {
-    0% { opacity: 0; transform: translateY(16px) scale(0.98); }
+    0% { opacity: 0; transform: translateY(12px) scale(0.985); }
     100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes cardDeleteOut {
-    0% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
-    100% { opacity: 0; transform: scale(0.85) translateY(-16px); filter: blur(2px); }
-}
-
-@keyframes glowPulse {
-    0%, 100% { opacity: 0.18; transform: scale(1); }
-    50% { opacity: 0.30; transform: scale(1.06); }
+    0% { opacity: 1; transform: scale(1) translateY(0); }
+    100% { opacity: 0; transform: scale(0.88) translateY(-12px); }
 }
 
 .animate-page-enter {
-    animation: pageFadeSlide 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: pageFadeSlide 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
     will-change: transform, opacity;
 }
 
 .animate-card {
-    animation: cardPop 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: cardPop 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
     will-change: transform, opacity;
 }
 
 .card-deleting {
-    animation: cardDeleteOut 0.34s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+    animation: cardDeleteOut 0.32s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
     pointer-events: none !important;
     will-change: transform, opacity;
 }
 
-.delay-75  { animation-delay: 75ms; }
-.delay-150 { animation-delay: 150ms; }
-.delay-225 { animation-delay: 225ms; }
-.delay-300 { animation-delay: 300ms; }
+.delay-75  { animation-delay: 60ms; }
+.delay-150 { animation-delay: 120ms; }
+.delay-225 { animation-delay: 180ms; }
+.delay-300 { animation-delay: 240ms; }
 
 .card-hover {
-    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-                box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-                border-color 0.25s ease;
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.22s ease;
 }
 .card-hover:hover {
     transform: translateY(-2px);
     box-shadow: 0 12px 24px -10px rgba(23, 38, 32, 0.12);
-}
-
-.animate-glow {
-    animation: glowPulse 6s ease-in-out infinite;
 }
 
 /* =========================================================
@@ -103,8 +94,8 @@
 }
 
 @view-transition { navigation: auto; }
-::view-transition-old(root) { animation: 180ms cubic-bezier(0.4, 0, 1, 1) both fade-out; }
-::view-transition-new(root) { animation: 300ms cubic-bezier(0.22, 1, 0.36, 1) both fade-in; }
+::view-transition-old(root) { animation: 160ms cubic-bezier(0.4, 0, 1, 1) both fade-out; }
+::view-transition-new(root) { animation: 260ms cubic-bezier(0.22, 1, 0.36, 1) both fade-in; }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
@@ -115,39 +106,89 @@
    LIQUID GLASS SIDEBAR PILL
    ========================================================= */
 .liquid-glass-nav-pill {
-    background: linear-gradient(135deg, rgba(23, 38, 32, 0.88) 0%, rgba(35, 59, 49, 0.78) 50%, rgba(19, 32, 27, 0.92) 100%);
-    backdrop-filter: blur(10px) saturate(150%);
-    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    background: linear-gradient(135deg, rgba(23, 38, 32, 0.90) 0%, rgba(35, 59, 49, 0.84) 50%, rgba(19, 32, 27, 0.94) 100%);
+    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(8px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.28);
-    box-shadow: 0 10px 24px -6px rgba(19, 32, 27, 0.35), 0 2px 6px -1px rgba(200, 155, 84, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -1px 1px rgba(0, 0, 0, 0.25);
-    transition: top 0.45s cubic-bezier(0.34, 1.4, 0.64, 1), height 0.35s cubic-bezier(0.34, 1.4, 0.64, 1), opacity 0.25s ease;
+    box-shadow:
+        0 10px 24px -6px rgba(19, 32, 27, 0.35),
+        0 2px 6px -1px rgba(200, 155, 84, 0.18),
+        inset 0 1px 1px rgba(255, 255, 255, 0.45),
+        inset 0 -1px 1px rgba(0, 0, 0, 0.25);
+    transition: top 0.4s cubic-bezier(0.34, 1.35, 0.64, 1),
+                height 0.3s cubic-bezier(0.34, 1.35, 0.64, 1),
+                opacity 0.2s ease;
 }
 .liquid-glass-nav-pill::after {
-    content: ""; position: absolute; inset: 1px 12% auto 12%; height: 1px;
+    content: "";
+    position: absolute;
+    inset: 1px 12% auto 12%;
+    height: 1px;
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
-    border-radius: 9999px; pointer-events: none;
+    border-radius: 9999px;
+    pointer-events: none;
+}
+
+/* =========================================================
+   DARK EMERALD LIQUID GLASS TOAST (POJOK KANAN BAWAH)
+   ========================================================= */
+.liquid-glass-clear {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 99999;
+    overflow: hidden;
+    color: #ffffff !important;
+    background: linear-gradient(
+        135deg,
+        rgba(19, 32, 27, 0.88) 0%,
+        rgba(23, 38, 32, 0.82) 50%,
+        rgba(16, 28, 23, 0.90) 100%
+    );
+    backdrop-filter: blur(10px) saturate(150%);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+    border: 1px solid rgba(200, 155, 84, 0.35);
+    box-shadow:
+        0 14px 30px -8px rgba(19, 32, 27, 0.38),
+        0 2px 8px -2px rgba(0, 0, 0, 0.2),
+        inset 0 1px 1px rgba(255, 255, 255, 0.22),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.08);
+    will-change: transform, opacity;
+}
+
+.liquid-glass-clear::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.12) 0%,
+        rgba(255, 255, 255, 0.02) 45%,
+        transparent 100%
+    );
+    pointer-events: none;
 }
 
 /* =========================================================
    ANIMASI SMOOTH MODAL & ITEM BARIS
    ========================================================= */
-@keyframes modalBackdropIn { from { opacity: 0; backdrop-filter: blur(0px); } to { opacity: 1; backdrop-filter: blur(4px); } }
-@keyframes modalBackdropOut { from { opacity: 1; backdrop-filter: blur(4px); } to { opacity: 0; backdrop-filter: blur(0px); } }
-@keyframes modalCardIn { 0% { opacity: 0; transform: translateY(18px) scale(0.95); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes modalCardOut { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(14px) scale(0.95); } }
+@keyframes modalBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modalBackdropOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes modalCardIn { 0% { opacity: 0; transform: translateY(14px) scale(0.96); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes modalCardOut { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(10px) scale(0.96); } }
 @keyframes rowSlideIn { 0% { opacity: 0; transform: translateY(-8px) scale(0.98); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 
-.modal-backdrop-enter { animation: modalBackdropIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.modal-backdrop-leave { animation: modalBackdropOut 0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-.modal-card-enter { animation: modalCardIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-.modal-card-leave { animation: modalCardOut 0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-.item-row-enter { animation: rowSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.modal-backdrop-enter { animation: modalBackdropIn 0.22s ease-out forwards; }
+.modal-backdrop-leave { animation: modalBackdropOut 0.18s ease-in forwards; }
+.modal-card-enter { animation: modalCardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.modal-card-leave { animation: modalCardOut 0.18s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.item-row-enter { animation: rowSlideIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
 /* Hormati pengaturan pengguna yang menonaktifkan animasi */
 @media (prefers-reduced-motion: reduce) {
     .animate-page-enter,
     .animate-card,
-    .animate-glow,
     .animate-float-slow,
     .animate-spin-slow,
     .animate-shake,

@@ -40,6 +40,20 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             || ($user && method_exists($user, 'isAdmin') && $user->isAdmin());
     }
 
+    #[Computed]
+    public function karyawanOptions()
+    {
+        return Karyawan::orderBy('name')
+            ->get(['id', 'inisial', 'name'])
+            ->map(fn ($k) => [
+                'id' => $k->id,
+                'inisial' => $k->inisial,
+                'name' => $k->name,
+                'label' => "{$k->name} ({$k->inisial})",
+            ])
+            ->values();
+    }
+
     public function canManage(?WorkOrder $wo): bool
     {
         if (! $wo || ! Auth::check()) {
@@ -117,7 +131,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
         });
 
         $this->showModal = false;
-        session()->flash('success', "Pekerjaan {$workOrder->ticket_code} berhasil dibuat.");
+        $this->dispatch('notify', message: "Pekerjaan {$workOrder->ticket_code} berhasil dibuat.");
     }
 
     public function confirmDelete(int $id): void
@@ -150,7 +164,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
         $wo->delete();
 
         $this->reset(['showDeleteModal', 'deletingId', 'deletingCode', 'deletingName']);
-        session()->flash('success', "Pekerjaan {$code} dihapus.");
+        $this->dispatch('notify', message: "Pekerjaan {$code} dihapus.");
     }
 
     public function with(): array
@@ -175,34 +189,33 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             ->latest()
             ->paginate(9);
 
-        $karyawanOptions = Karyawan::orderBy('name')
-            ->get()
-            ->map(fn ($k) => [
-                'id' => $k->id,
-                'inisial' => $k->inisial,
-                'name' => $k->name,
-                'label' => "{$k->name} ({$k->inisial})",
-            ])
-            ->values();
+        $counts = WorkOrder::selectRaw("
+            COUNT(*) as total,
+            SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as pending,
+            SUM(CASE WHEN status IN ('prototyping', 'approval', 'production', 'qc') THEN 1 ELSE 0 END) as progress,
+            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as done,
+            SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled
+        ")->first();
 
         return [
             'workOrders' => $workOrders,
-            'karyawanOptions' => $karyawanOptions,
-            'picOptions' => $karyawanOptions,
-            'totalCount' => WorkOrder::count(),
-            'pendingCount' => WorkOrder::where('status', 'draft')->count(),
-            'progressCount' => WorkOrder::whereIn('status', ['prototyping', 'approval', 'production', 'qc'])->count(),
-            'doneCount' => WorkOrder::where('status', 'completed')->count(),
-            'cancelledCount' => WorkOrder::where('status', 'cancelled')->count(),
+            'totalCount' => (int) ($counts->total ?? 0),
+            'pendingCount' => (int) ($counts->pending ?? 0),
+            'progressCount' => (int) ($counts->progress ?? 0),
+            'doneCount' => (int) ($counts->done ?? 0),
+            'cancelledCount' => (int) ($counts->cancelled ?? 0),
         ];
     }
 };
 ?>
 
-<div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
+<div class="p-4 sm:p-6 pb-24 max-w-7xl mx-auto space-y-5">
     <!-- Hero Banner -->
     <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20 animate-card">
-        <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/35 blur-3xl pointer-events-none animate-glow"></div>
+        <div
+            class="absolute -top-16 -right-12 w-72 h-72 rounded-full pointer-events-none opacity-45"
+            style="background: radial-gradient(circle, rgba(200,155,84,0.55) 0%, transparent 70%);"
+        ></div>
         <div
             class="absolute inset-0 opacity-15 pointer-events-none"
             style="background-image: radial-gradient(#C89B54 1px, transparent 1px); background-size: 18px 18px;"
@@ -256,38 +269,6 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             <p class="text-3xl font-extrabold tracking-tight text-red-600 mt-2.5">{{ $cancelledCount }}</p>
         </div>
     </div>
-
-    <!-- Notifikasi Pojok Kanan Bawah -->
-    @if (session('success'))
-        @teleport('body')
-            <div
-                wire:key="flash-{{ md5(session('success') . microtime()) }}"
-                x-data="{ show: true }"
-                x-init="setTimeout(() => show = false, 3500)"
-                x-show="show"
-                x-transition:enter="transition ease-out duration-250"
-                x-transition:enter-start="opacity-0 translate-y-4 scale-95"
-                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                x-transition:leave="transition ease-in duration-200"
-                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                x-transition:leave-end="opacity-0 translate-y-3 scale-95"
-                style="z-index: 9999;"
-                class="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 w-[calc(100%-1.5rem)] sm:w-auto sm:max-w-sm rounded-2xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-2xl border border-[#C89B54]/40"
-            >
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-5 h-5 rounded-full bg-[#9EE2C4]/20 text-[#9EE2C4] flex items-center justify-center font-bold shrink-0">&#10003;</span>
-                    <span class="leading-snug">{{ session('success') }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="show = false"
-                    class="text-[#C89B54] hover:text-[#E5C185] font-bold uppercase text-[11px] px-1.5 py-0.5 cursor-pointer shrink-0"
-                >
-                    OK
-                </button>
-            </div>
-        @endteleport
-    @endif
 
     <!-- Filter & Pencarian -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-card delay-150">
@@ -345,6 +326,8 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
     <!-- Grid Kartu Pekerjaan -->
     <div
         id="grid-work-orders"
+        x-data="{ deletingId: null }"
+        @animate-delete-wo.window="deletingId = Number($event.detail.id)"
         wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
         wire:target="search, statusFilter, setStatusFilter, gotoPage, previousPage, nextPage"
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-card delay-225"
@@ -372,10 +355,8 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                 wire:key="wo-{{ $wo->id }}"
                 data-card="true"
                 data-id="{{ $wo->id }}"
-                x-data="{ removing: false }"
-                @animate-delete-wo.window="if (Number($event.detail.id) === {{ $wo->id }}) removing = true"
-                @click="if (!removing) Livewire.navigate('{{ route('work-orders.show', $wo) }}')"
-                :class="removing ? 'card-deleting' : 'card-hover'"
+                @click="if (deletingId !== {{ $wo->id }}) Livewire.navigate('{{ route('work-orders.show', $wo) }}')"
+                :class="deletingId === {{ $wo->id }} ? 'card-deleting' : 'card-hover'"
                 class="group relative bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md cursor-pointer"
             >
                 <div class="space-y-3">
@@ -482,7 +463,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                     this.closing = true;
                     setTimeout(() => {
                         $wire.set('showModal', false);
-                    }, 220);
+                    }, 180);
                 }
             }"
             @keydown.escape.window="closeModal()"
@@ -562,7 +543,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                                 open: false,
                                 search: '',
                                 selectedId: @entangle('peminta_id'),
-                                options: @js($karyawanOptions),
+                                options: @js($this->karyawanOptions),
                                 get selectedItem() {
                                     return this.options.find(o => Number(o.id) === Number(this.selectedId)) || null;
                                 },
@@ -659,7 +640,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                                 open: false,
                                 search: '',
                                 selectedId: @entangle('pic_id'),
-                                options: @js($picOptions ?? $karyawanOptions),
+                                options: @js($this->karyawanOptions),
                                 get selectedItem() {
                                     return this.options.find(o => Number(o.id) === Number(this.selectedId)) || null;
                                 },
@@ -798,7 +779,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                     this.closing = true;
                     setTimeout(() => {
                         $wire.set('showDeleteModal', false);
-                    }, 220);
+                    }, 180);
                 }
             }"
             @keydown.escape.window="closeDelete()"
