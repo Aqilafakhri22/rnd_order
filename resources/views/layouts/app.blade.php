@@ -49,9 +49,11 @@
             $authUser = auth()->user();
             $isAdmin = ($authUser?->role ?? null) === 'admin'
                 || ($authUser && method_exists($authUser, 'isAdmin') && $authUser->isAdmin());
-            $openSupportCount = \Illuminate\Support\Facades\Schema::hasTable('support_tickets')
-                ? \Illuminate\Support\Facades\DB::table('support_tickets')->where('status', 'open')->count()
-                : 0;
+            $openSupportCount = \Illuminate\Support\Facades\Cache::remember('open_support_count', 30, function () {
+                return \Illuminate\Support\Facades\Schema::hasTable('support_tickets')
+                    ? \Illuminate\Support\Facades\DB::table('support_tickets')->where('status', 'open')->count()
+                    : 0;
+            });
         @endphp
         <aside
             :class="[
@@ -344,8 +346,8 @@
                         }"
                         x-init="
                             updateClock();
+                            if (timer) clearInterval(timer);
                             timer = setInterval(() => updateClock(), 1000);
-                            document.addEventListener('livewire:navigating', () => clearInterval(timer), { once: true });
                         "
                         class="px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200/80 font-mono text-xs font-bold text-stone-800"
                     >

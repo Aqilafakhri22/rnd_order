@@ -328,6 +328,8 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
         id="grid-work-orders"
         x-data="{ deletingId: null }"
         @animate-delete-wo.window="deletingId = Number($event.detail.id)"
+        @animate-delete-wo-reset.window="deletingId = null"
+        wire:ignore.self
         wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
         wire:target="search, statusFilter, setStatusFilter, gotoPage, previousPage, nextPage"
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-card delay-225"
@@ -816,7 +818,10 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
                         type="button"
                         @click="
                             closing = true;
-                            window.flipDelete('#grid-work-orders', 'animate-delete-wo', {{ (int) $deletingId }}, () => $wire.executeDelete());
+                            window.flipDelete('#grid-work-orders', 'animate-delete-wo', {{ (int) $deletingId }}, async () => {
+                                await $wire.executeDelete();
+                                window.dispatchEvent(new CustomEvent('animate-delete-wo-reset'));
+                            });
                         "
                         class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
                     >
