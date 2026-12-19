@@ -382,30 +382,210 @@
         </div>
     </div>
 
+    <!-- Floating Bottom Navigation (iOS Liquid Glass Draggable Pill) -->
     @php
-        $activeTab = match (true) {
-            request()->routeIs('dashboard') => 0,
-            request()->routeIs('work-orders.*') => 1,
-            request()->routeIs('budgets.*') => 2,
-            request()->routeIs('support.*') => 3,
-            default => 0,
-        };
+        $mobileNavItems = [
+            [
+                'key' => 'dashboard',
+                'label' => 'Beranda',
+                'url' => $dashUrl,
+                'active' => request()->routeIs('dashboard'),
+            ],
+            [
+                'key' => 'work-orders',
+                'label' => 'Pekerjaan',
+                'url' => $woUrl,
+                'active' => request()->routeIs('work-orders.*'),
+            ],
+            [
+                'key' => 'budgets',
+                'label' => 'Anggaran',
+                'url' => $budgetsUrl,
+                'active' => request()->routeIs('budgets.*'),
+            ],
+            [
+                'key' => 'support',
+                'label' => 'Support',
+                'url' => $supportUrl,
+                'active' => request()->routeIs('support.*'),
+                'badge' => $openSupportCount ?? 0,
+            ],
+        ];
     @endphp
 
     <nav
-        x-data="{ active: {{ $activeTab }} }"
+        x-data="{
+            items: @js(collect($mobileNavItems)->map(fn($i) => [
+                'key' => $i['key'],
+                'label' => $i['label'],
+                'href' => $i['url'],
+                'active' => $i['active'],
+            ])->values()),
+            activeIndex: 0,
+            hoverIndex: 0,
+            pillX: 4,
+            pillW: 80,
+            scaleX: 1,
+            scaleY: 1,
+            dragging: false,
+            moved: false,
+            startX: 0,
+            startPillX: 0,
+
+            init() {
+                const idx = this.items.findIndex(i => i.active);
+                this.activeIndex = idx >= 0 ? idx : 0;
+                this.hoverIndex = this.activeIndex;
+
+                this.$nextTick(() => this.snapTo(this.activeIndex, false));
+                window.addEventListener('resize', () => this.snapTo(this.activeIndex, false));
+            },
+
+            getTabMetrics(index) {
+                const tabs = this.$refs.track?.querySelectorAll('[data-nav-tab]');
+                if (!tabs || !tabs[index]) return { left: 4, width: 80 };
+                const el = tabs[index];
+                return { left: el.offsetLeft, width: el.offsetWidth };
+            },
+
+            snapTo(index, animate = true) {
+                const { left, width } = this.getTabMetrics(index);
+                this.pillX = left;
+                this.pillW = width;
+                this.scaleX = 1;
+                this.scaleY = 1;
+                this.hoverIndex = index;
+            },
+
+            onPointerDown(e) {
+                const track = this.$refs.track;
+                if (!track) return;
+
+                this.dragging = true;
+                this.moved = false;
+                this.startX = e.clientX;
+                this.startPillX = this.pillX;
+
+                this.scaleX = 1.06;
+                this.scaleY = 1.08;
+
+                track.setPointerCapture(e.pointerId);
+            },
+
+            onPointerMove(e) {
+                if (!this.dragging) return;
+                const track = this.$refs.track;
+                const dx = e.clientX - this.startX;
+
+                if (Math.abs(dx) > 4) {
+                    this.moved = true;
+                }
+
+                const minX = 4;
+                const maxX = track.clientWidth - this.pillW - 4;
+                const nextX = Math.max(minX, Math.min(maxX, this.startPillX + dx));
+
+                const stretch = Math.min(Math.abs(dx) / 500, 0.12);
+                this.scaleX = 1.06 + stretch;
+                this.scaleY = 1.08 - (stretch * 0.4);
+                this.pillX = nextX;
+
+                const pillCenter = nextX + (this.pillW / 2);
+                const tabs = track.querySelectorAll('[data-nav-tab]');
+                let closest = this.activeIndex;
+                let minDist = Infinity;
+
+                tabs.forEach((tab, idx) => {
+                    const tabCenter = tab.offsetLeft + (tab.offsetWidth / 2);
+                    const dist = Math.abs(pillCenter - tabCenter);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        closest = idx;
+                    }
+                });
+
+                this.hoverIndex = closest;
+                const targetWidth = tabs[closest]?.offsetWidth;
+                if (targetWidth) {
+                    this.pillW = targetWidth;
+                }
+            },
+
+            onPointerUp(e) {
+                if (!this.dragging) return;
+                const track = this.$refs.track;
+                this.dragging = false;
+
+                if (track && track.hasPointerCapture(e.pointerId)) {
+                    track.releasePointerCapture(e.pointerId);
+                }
+
+                const targetIdx = this.hoverIndex;
+                this.snapTo(targetIdx, true);
+
+                if (this.moved && targetIdx !== this.activeIndex) {
+                    this.activeIndex = targetIdx;
+                    const target = this.items[targetIdx];
+                    if (target?.href) {
+                        setTimeout(() => Livewire.navigate(target.href), 110);
+                    }
+                }
+
+                setTimeout(() => {
+                    this.moved = false;
+                }, 0);
+            },
+
+            selectTab(index, href) {
+                if (this.moved) return;
+                this.activeIndex = index;
+                this.snapTo(index, true);
+                if (href) {
+                    setTimeout(() => Livewire.navigate(href), 110);
+                }
+            }
+        }"
         aria-label="Navigasi Utama"
-        class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 p-1.5 rounded-full bg-stone-900/90 border border-white/15 shadow-2xl flex items-center gap-1 lg:hidden"
+        class="lg:hidden fixed bottom-4 inset-x-4 z-50 flex justify-center pointer-events-none"
     >
         <div
-            class="liquid-glass-nav-pill absolute top-1.5 bottom-1.5 w-24 rounded-full pointer-events-none transition-transform duration-400 ease-[cubic-bezier(0.34,1.4,0.64,1)]"
-            :style="`transform: translateX(${active * 6.25}rem)`"
-        ></div>
+            x-ref="track"
+            @pointerdown="onPointerDown($event)"
+            @pointermove="onPointerMove($event)"
+            @pointerup="onPointerUp($event)"
+            @pointercancel="onPointerUp($event)"
+            class="pointer-events-auto relative inline-flex items-center p-1 rounded-full bg-[#242320]/95 backdrop-blur-xl border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.4)] touch-none select-none"
+        >
+            <!-- Kapsul Liquid Glass yang Bisa Digeser -->
+            <div
+                class="nav-liquid-pill"
+                :style="`
+                    width: ${pillW}px;
+                    transform: translate3d(${pillX}px, 0, 0) scale(${scaleX}, ${scaleY});
+                    transition: ${dragging
+                        ? 'width 0.18s ease, transform 0.04s linear'
+                        : 'transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1), width 0.32s cubic-bezier(0.34, 1.56, 0.64, 1)'};
+                `"
+            ></div>
 
-        <a href="{{ $dashUrl }}" wire:navigate @click="active = 0" class="relative z-10 w-24 py-2 text-center rounded-full text-xs font-bold text-white transition">Beranda</a>
-        <a href="{{ $woUrl }}" wire:navigate @click="active = 1" class="relative z-10 w-24 py-2 text-center rounded-full text-xs font-bold text-white transition">Pekerjaan</a>
-        <a href="{{ $budgetsUrl }}" wire:navigate @click="active = 2" class="relative z-10 w-24 py-2 text-center rounded-full text-xs font-bold text-white transition">Anggaran</a>
-        <a href="{{ $supportUrl }}" wire:navigate @click="active = 3" class="relative z-10 w-24 py-2 text-center rounded-full text-xs font-bold text-white transition">Support</a>
+            @foreach ($mobileNavItems as $index => $item)
+                <a
+                    href="{{ $item['url'] }}"
+                    data-nav-tab
+                    @click.prevent="selectTab({{ $index }}, '{{ $item['url'] }}')"
+                    :class="hoverIndex === {{ $index }} ? 'text-white scale-105' : 'text-stone-300/90 hover:text-white'"
+                    class="relative z-10 px-4 py-2 rounded-full text-xs font-extrabold tracking-tight transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                    <span>{{ $item['label'] }}</span>
+
+                    @if (!empty($item['badge']) && $item['badge'] > 0)
+                        <span class="px-1.5 py-0.2 rounded-full bg-[#C49A52] text-[#13201B] text-[9px] font-black leading-tight">
+                            {{ $item['badge'] }}
+                        </span>
+                    @endif
+                </a>
+            @endforeach
+        </div>
     </nav>
 
     <script>
@@ -446,20 +626,94 @@
 
     @livewireScripts
 
-    <!-- Clear Liquid Glass Toast (Pojok Kanan Bawah) -->
+    <!-- iOS Liquid Glass Toast (Bisa Ditahan & Digeser Kenyal) -->
     <div
         x-data="{
             show: false,
             message: '',
             timer: null,
+            dragging: false,
+            startX: 0,
+            startY: 0,
+            offsetX: 0,
+            offsetY: 0,
+            scaleX: 1,
+            scaleY: 1,
+            glareX: 50,
+            glareY: 0,
             open(msg) {
                 if (!msg) return;
                 this.message = msg;
+                this.resetPhysics();
                 this.show = true;
+                this.startTimer();
+            },
+            resetPhysics() {
+                this.offsetX = 0;
+                this.offsetY = 0;
+                this.scaleX = 1;
+                this.scaleY = 1;
+                this.glareX = 50;
+                this.glareY = 0;
+            },
+            startTimer() {
                 clearTimeout(this.timer);
                 this.timer = setTimeout(() => {
-                    this.show = false;
-                }, 3500);
+                    if (!this.dragging) this.dismiss();
+                }, 3800);
+            },
+            dismiss() {
+                clearTimeout(this.timer);
+                this.show = false;
+                setTimeout(() => this.resetPhysics(), 250);
+            },
+            onDown(e) {
+                if (e.target.closest('button')) return;
+                this.dragging = true;
+                clearTimeout(this.timer);
+                this.startX = e.clientX - this.offsetX;
+                this.startY = e.clientY - this.offsetY;
+                // Efek membesar sedikit saat ditekan (haptic visual iOS)
+                this.scaleX = 1.03;
+                this.scaleY = 1.03;
+                e.currentTarget.setPointerCapture(e.pointerId);
+            },
+            onMove(e) {
+                if (!this.dragging) return;
+                const rawX = e.clientX - this.startX;
+                const rawY = e.clientY - this.startY;
+
+                // Efek rubber-band (elastis seperti cairan kaca)
+                this.offsetX = rawX;
+                this.offsetY = rawY < 0 ? rawY * 0.35 : rawY * 0.75;
+
+                // Efek melar (jelly stretch) searah tarikan
+                const stretch = Math.min(Math.abs(rawX) / 600, 0.12);
+                this.scaleX = 1.03 + stretch;
+                this.scaleY = 1.03 - (stretch * 0.55);
+
+                // Geser kilau cahaya di kaca mengikuti arah jari/kursor
+                const rect = e.currentTarget.getBoundingClientRect();
+                this.glareX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+                this.glareY = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+            },
+            onUp(e) {
+                if (!this.dragging) return;
+                this.dragging = false;
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+
+                // Jika ditarik jauh ke samping (> 95px) atau ke bawah (> 60px), lempar keluar & tutup
+                if (Math.abs(this.offsetX) > 95 || this.offsetY > 60) {
+                    this.offsetX = this.offsetX !== 0 ? Math.sign(this.offsetX) * 320 : 0;
+                    this.offsetY = this.offsetY > 60 ? 140 : this.offsetY;
+                    this.dismiss();
+                } else {
+                    // Memantul kenyal kembali ke posisi semula
+                    this.resetPhysics();
+                    this.startTimer();
+                }
             },
             init() {
                 @if (session('success'))
@@ -471,27 +725,44 @@
         x-show="show"
         x-cloak
         x-transition:enter="transition ease-out duration-200"
-        x-transition:enter-start="opacity-0 translate-y-2"
-        x-transition:enter-end="opacity-100 translate-y-0"
+        x-transition:enter-start="opacity-0 translate-y-3 scale-95"
+        x-transition:enter-end="opacity-100 translate-y-0 scale-100"
         x-transition:leave="transition ease-in duration-150"
-        x-transition:leave-start="opacity-100 translate-y-0"
-        x-transition:leave-end="opacity-0 translate-y-2"
-        class="liquid-glass-clear rounded-full px-4 py-2.5 flex items-center justify-between gap-3.5 text-xs text-[#13201B] max-w-sm"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0"
+        class="liquid-glass-wrapper"
     >
-        <div class="relative z-10 flex items-center gap-2.5 min-w-0">
-            <span class="w-5 h-5 rounded-full bg-[#172620] text-[#9EE2C4] flex items-center justify-center text-[11px] font-bold shrink-0 shadow-2xs">
-                &#10003;
-            </span>
-            <span class="truncate font-bold tracking-tight" x-text="message"></span>
-        </div>
-
-        <button
-            type="button"
-            @click="show = false"
-            class="relative z-10 text-[#9A6F26] hover:text-[#13201B] font-extrabold uppercase text-[11px] px-2 py-0.5 rounded-full hover:bg-black/5 transition cursor-pointer shrink-0"
+        <div
+            @pointerdown="onDown($event)"
+            @pointermove="onMove($event)"
+            @pointerup="onUp($event)"
+            @pointercancel="onUp($event)"
+            :style="`
+                color: #ffffff;
+                --glare-x: ${glareX}%;
+                --glare-y: ${glareY}%;
+                transform: translate3d(${offsetX}px, ${offsetY}px, 0) scale(${scaleX}, ${scaleY});
+                opacity: ${Math.max(0.25, 1 - Math.abs(offsetX) / 260)};
+                transition: ${dragging ? 'none' : 'transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease'};
+            `"
+            class="liquid-glass-clear rounded-full px-3.5 py-2.5 flex items-center justify-between gap-4 text-xs text-white max-w-sm cursor-grab active:cursor-grabbing"
         >
-            OK
-        </button>
+            <div class="relative z-10 flex items-center gap-3 min-w-0 pointer-events-none">
+                <span class="w-6 h-6 rounded-full bg-[#354E42]/70 text-[#8FD4B6] flex items-center justify-center text-xs font-bold shrink-0">
+                    &#10003;
+                </span>
+                <span style="color: #ffffff;" class="truncate font-bold tracking-tight text-white" x-text="message"></span>
+            </div>
+
+            <button
+                type="button"
+                @click.stop="dismiss()"
+                style="color: #C49A52;"
+                class="relative z-10 hover:text-[#E5C185] font-extrabold uppercase text-[11px] tracking-wide px-2 py-0.5 rounded-full hover:bg-white/10 transition cursor-pointer shrink-0"
+            >
+                OK
+            </button>
+        </div>
     </div>
 </body>
 </html>

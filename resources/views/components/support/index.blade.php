@@ -195,7 +195,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
         $this->dispatch('support-tickets-updated');
         $this->dispatch('support-form-saved');
-        session()->flash('success', "Tiket {$ticketCode} berhasil dikirim ke tim IT & Support.");
+        $this->dispatch('notify', message: "Tiket {$ticketCode} dikirim.");
     }
 
     public function openDetail(int $id): void
@@ -268,7 +268,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             ->update(['updated_at' => now()]);
 
         $this->reset(['replyMessage', 'replyAttachments']);
-        session()->flash('reply_success', 'Balasan berhasil dikirim.');
+        $this->dispatch('notify', message: 'Balasan terkirim.');
     }
 
     public function updateTicketStatus(string $newStatus): void
@@ -288,8 +288,9 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 'updated_at' => now(),
             ]);
 
+        $label = $this->statusLabel($newStatus);
         $this->dispatch('support-tickets-updated');
-        session()->flash('reply_success', 'Status tiket diperbarui.');
+        $this->dispatch('notify', message: "Status diubah ke {$label}.");
     }
 
     public function confirmDeleteTicket(int $id): void
@@ -343,7 +344,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
         $this->reset(['showDeleteModal', 'deletingTicketId', 'deletingTicketCode', 'selectedTicketId']);
         $this->dispatch('support-tickets-updated');
-        session()->flash('success', "Tiket {$code} berhasil dihapus.");
+        $this->dispatch('notify', message: "Tiket {$code} dihapus.");
     }
 
     public function with(): array
@@ -500,38 +501,6 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         </button>
     </div>
 
-    <!-- Notifikasi Pojok Kanan Bawah -->
-    @if (session('success'))
-        @teleport('body')
-            <div
-                wire:key="flash-{{ md5(session('success') . microtime()) }}"
-                x-data="{ show: true }"
-                x-init="setTimeout(() => show = false, 3500)"
-                x-show="show"
-                x-transition:enter="transition ease-out duration-250"
-                x-transition:enter-start="opacity-0 translate-y-4 scale-95"
-                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                x-transition:leave="transition ease-in duration-200"
-                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                x-transition:leave-end="opacity-0 translate-y-3 scale-95"
-                style="z-index: 9999;"
-                class="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 w-[calc(100%-1.5rem)] sm:w-auto sm:max-w-sm rounded-2xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-2xl border border-[#C89B54]/40"
-            >
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-5 h-5 rounded-full bg-[#9EE2C4]/20 text-[#9EE2C4] flex items-center justify-center font-bold shrink-0">&#10003;</span>
-                    <span class="leading-snug">{{ session('success') }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="show = false"
-                    class="text-[#C89B54] hover:text-[#E5C185] font-bold uppercase text-[11px] px-1.5 py-0.5 cursor-pointer shrink-0"
-                >
-                    OK
-                </button>
-            </div>
-        @endteleport
-    @endif
-
     @if (session('error'))
         <div class="rounded-xl bg-red-600 text-white px-4 py-3 text-xs font-semibold shadow-sm">{{ session('error') }}</div>
     @endif
@@ -555,6 +524,9 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     <!-- Grid Kartu Tiket (3 Kolom) -->
     <div
         id="grid-support"
+        x-data="{ deletingId: null }"
+        @animate-delete-ticket.window="deletingId = Number($event.detail.id)"
+        @notify.window="deletingId = null"
         wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
         wire:target="search, activeStatus, setStatus, gotoPage, previousPage, nextPage"
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-card delay-225"
@@ -573,10 +545,8 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 wire:key="ticket-{{ $ticket->id }}"
                 data-card="true"
                 data-id="{{ $ticket->id }}"
-                x-data="{ removing: false }"
-                @animate-delete-ticket.window="if (Number($event.detail.id) === {{ $ticket->id }}) removing = true"
                 wire:click="openDetail({{ $ticket->id }})"
-                :class="removing ? 'card-deleting' : 'card-hover'"
+                :class="deletingId === {{ $ticket->id }} ? 'card-deleting' : 'card-hover'"
                 class="bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer"
             >
                 <div class="space-y-3">
@@ -880,10 +850,6 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 </div>
 
                 <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
-                    @if (session('reply_success'))
-                        <div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2 text-xs font-semibold">&#10003; {{ session('reply_success') }}</div>
-                    @endif
-
                     <!-- Ubah Status: Khusus Administrator (Presisi & Stabil Tanpa Mantul) -->
                     @if ($this->isAdmin)
                         <div

@@ -171,8 +171,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return $generatedCode;
         });
 
-        session()->flash('success', "{$code} berhasil disimpan.");
         $this->dispatch('budget-form-saved');
+        $this->dispatch('notify', message: "{$code} berhasil disimpan.");
     }
 
     public function openDetail(int $id): void
@@ -221,7 +221,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $this->reset(['newItemName', 'newItemAmount', 'newItemNote']);
         $this->detailItemResetKey++;
         $this->selectedBudget->load('items');
-        session()->flash('detail_success', 'Item berhasil ditambahkan.');
+        $this->dispatch('notify', message: 'Item berhasil ditambahkan.');
     }
 
     public function confirmDelete(int $id): void
@@ -245,7 +245,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $budget->delete();
 
         $this->reset(['showDeleteModal', 'deletingId', 'deletingCode', 'deletingTitle']);
-        session()->flash('success', "{$code} dihapus.");
+        $this->dispatch('notify', message: "{$code} dihapus.");
     }
 
     public function with(): array
@@ -387,38 +387,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         </div>
     </div>
 
-    <!-- Notifikasi Pojok Kanan Bawah -->
-    @if (session('success'))
-        @teleport('body')
-            <div
-                wire:key="flash-{{ md5(session('success') . microtime()) }}"
-                x-data="{ show: true }"
-                x-init="setTimeout(() => show = false, 3500)"
-                x-show="show"
-                x-transition:enter="transition ease-out duration-250"
-                x-transition:enter-start="opacity-0 translate-y-4 scale-95"
-                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                x-transition:leave="transition ease-in duration-200"
-                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                x-transition:leave-end="opacity-0 translate-y-3 scale-95"
-                style="z-index: 9999;"
-                class="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 w-[calc(100%-1.5rem)] sm:w-auto sm:max-w-sm rounded-2xl bg-[#172620] text-white px-4 py-3 flex items-center justify-between gap-4 text-xs font-medium shadow-2xl border border-[#C89B54]/40"
-            >
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-5 h-5 rounded-full bg-[#9EE2C4]/20 text-[#9EE2C4] flex items-center justify-center font-bold shrink-0">&#10003;</span>
-                    <span class="leading-snug">{{ session('success') }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="show = false"
-                    class="text-[#C89B54] hover:text-[#E5C185] font-bold uppercase text-[11px] px-1.5 py-0.5 cursor-pointer shrink-0"
-                >
-                    OK
-                </button>
-            </div>
-        @endteleport
-    @endif
-
     <!-- Filter & Pencarian -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-card delay-150">
         <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 self-start overflow-x-auto max-w-full">
@@ -438,6 +406,9 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     <!-- Grid Kartu -->
     <div
         id="grid-budgets"
+        x-data="{ deletingId: null }"
+        @animate-delete-budget.window="deletingId = Number($event.detail.id)"
+        @notify.window="deletingId = null"
         wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
         wire:target="search, activeTab, setTab, gotoPage, previousPage, nextPage"
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-card delay-225"
@@ -454,10 +425,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 wire:key="budget-{{ $budget->id }}"
                 data-card="true"
                 data-id="{{ $budget->id }}"
-                x-data="{ removing: false }"
-                @animate-delete-budget.window="if (Number($event.detail.id) === {{ $budget->id }}) removing = true"
                 wire:click="openDetail({{ $budget->id }})"
-                :class="removing ? 'card-deleting' : 'card-hover'"
+                :class="deletingId === {{ $budget->id }} ? 'card-deleting' : 'card-hover'"
                 class="bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md cursor-pointer"
             >
                 <div class="space-y-3">
@@ -938,13 +907,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
                 <!-- Body Modal -->
                 <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
-                    @if (session('detail_success'))
-                        <div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2">
-                            <span class="text-emerald-600 font-bold">&#10003;</span>
-                            <span>{{ session('detail_success') }}</span>
-                        </div>
-                    @endif
-
                     <!-- Ringkasan Nominal -->
                     @if ($isBudgetType)
                         <div class="p-4 rounded-2xl {{ $currentRemaining < 0 ? 'bg-red-50/50 border-red-200/80' : 'bg-stone-50/90 border-stone-200/80' }} border space-y-3">

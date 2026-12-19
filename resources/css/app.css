@@ -130,43 +130,57 @@
 }
 
 /* =========================================================
-   DARK EMERALD LIQUID GLASS TOAST (POJOK KANAN BAWAH)
+   iOS LIQUID GLASS TOAST WRAPPER & PILL
    ========================================================= */
-.liquid-glass-clear {
+.liquid-glass-wrapper {
     position: fixed;
     right: 16px;
     bottom: 76px;
     z-index: 99999;
-    overflow: hidden;
-    color: #ffffff !important;
-    background: rgba(24, 37, 30, 0.96);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid rgba(196, 154, 82, 0.42);
-    box-shadow:
-        0 10px 24px -6px rgba(15, 24, 19, 0.32),
-        0 2px 6px -1px rgba(0, 0, 0, 0.18);
-    will-change: transform, opacity;
 }
 
 @media (min-width: 1024px) {
-    .liquid-glass-clear {
+    .liquid-glass-wrapper {
         bottom: 16px;
     }
 }
 
-.liquid-glass-clear::before {
+.liquid-glass-clear {
+    position: relative;
+    overflow: hidden;
+    color: #ffffff !important;
+    background: linear-gradient(
+        145deg,
+        rgba(24, 37, 30, 0.92) 0%,
+        rgba(19, 30, 24, 0.96) 100%
+    );
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    border: 1px solid rgba(196, 154, 82, 0.45);
+    box-shadow:
+        0 14px 30px -6px rgba(15, 24, 19, 0.38),
+        0 2px 6px -1px rgba(0, 0, 0, 0.2),
+        /* Kilau kaca tipis khas iOS Liquid Glass di tepi */
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+        inset 0 -1px 0.5px rgba(255, 255, 255, 0.08);
+    will-change: transform, opacity;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.liquid-glass-clear::after {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: linear-gradient(
-        180deg,
-        rgba(255, 255, 255, 0.12) 0%,
-        rgba(255, 255, 255, 0.02) 45%,
-        transparent 100%
+    background: radial-gradient(
+        circle at var(--glare-x, 50%) var(--glare-y, 0%),
+        rgba(255, 255, 255, 0.22) 0%,
+        transparent 65%
     );
     pointer-events: none;
+    transition: opacity 0.2s ease;
 }
 
 /* =========================================================
@@ -197,4 +211,46 @@
     .card-hover {
         transition: none !important;
     }
+}
+
+/* =========================================================
+   iOS 26 LIQUID GLASS SLIDING PILL (BOTTOM NAVIGATION)
+   ========================================================= */
+.nav-liquid-pill {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    border-radius: 9999px;
+    background: linear-gradient(
+        180deg,
+        rgba(38, 62, 51, 0.92) 0%,
+        rgba(20, 34, 27, 0.96) 100%
+    );
+    border: 1px solid rgba(200, 155, 84, 0.42);
+    box-shadow:
+        0 6px 16px -4px rgba(0, 0, 0, 0.45),
+        /* Kilau kaca iOS di bagian atas dan bawah kapsul */
+        inset 0 1px 1px rgba(255, 255, 255, 0.35),
+        inset 0 -1px 1px rgba(158, 226, 196, 0.18);
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    will-change: transform, width;
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Efek pantulan cahaya spekular saat kapsul digeser */
+.nav-liquid-pill::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.18) 0%,
+        rgba(255, 255, 255, 0.02) 55%,
+        transparent 100%
+    );
+    pointer-events: none;
 }
