@@ -18,6 +18,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     // Form Modal
     public ?int $editingId = null;
+    public int $formResetKey = 0;
 
     public string $type = 'anggaran';
     public string $title = '';
@@ -73,6 +74,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $this->items = [
             ['item_name' => '', 'amount' => '', 'note' => ''],
         ];
+        $this->formResetKey++;
     }
 
     public function addItemRow(): void
@@ -652,6 +654,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         <div class="{{ $type === 'pembelian_langsung' ? 'opacity-50 pointer-events-none' : '' }}">
                             <label class="block text-xs font-bold text-stone-800 mb-1.5">Batas Anggaran {!! $type === 'anggaran' ? '<span class="text-red-500">*</span>' : '<span class="text-stone-400 font-normal">(hanya untuk Anggaran)</span>' !!}</label>
                             <div
+                                wire:key="limit-input-{{ $formResetKey }}-{{ $type }}"
                                 wire:ignore
                                 x-data="{
                                     display: '',
@@ -739,7 +742,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
                         <div class="space-y-2 max-h-44 overflow-y-auto pr-0.5">
                             @foreach ($items as $index => $row)
-                                <div wire:key="item-row-{{ $type }}-{{ $index }}" class="bg-white p-2.5 rounded-xl border border-stone-200/90 shadow-2xs space-y-2">
+                                <div wire:key="item-row-{{ $formResetKey }}-{{ $type }}-{{ $index }}" class="bg-white p-2.5 rounded-xl border border-stone-200/90 shadow-2xs space-y-2">
                                     <div class="flex items-center gap-2">
                                         <span class="w-5 h-5 rounded-md bg-stone-100 text-stone-500 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">{{ $index + 1 }}</span>
                                         <div class="flex-1">
