@@ -20,7 +20,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     use WithFileUploads;
     use WithPagination;
 
-    public string $activeTab = 'all';
+    public string $activeTab = 'all'; // all | anggaran | pembelian_langsung | pending
     public string $search = '';
     public string $periodFilter = 'all'; // all | this_month | last_month | this_year | custom
     public string $customMonth = '';     // format YYYY-MM
@@ -97,6 +97,18 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         ];
     }
 
+    protected function canApproveBudget(): bool
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        $role = strtolower((string) ($user->role ?? ''));
+
+        return in_array($role, ['admin', 'superadmin', 'lead', 'manager', 'kadiv'], true);
+    }
+
     protected function canManageBudget(Budget $budget): bool
     {
         $user = Auth::user();
@@ -104,16 +116,15 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return false;
         }
 
+        if ($this->canApproveBudget()) {
+            return true;
+        }
+
         if ((int) $budget->user_id === (int) $user->id) {
             return true;
         }
 
         if (isset($user->karyawan_id) && (int) $budget->peminta_id === (int) $user->karyawan_id) {
-            return true;
-        }
-
-        $role = strtolower((string) ($user->role ?? ''));
-        if (in_array($role, ['admin', 'superadmin', 'lead', 'manager', 'kadiv'], true)) {
             return true;
         }
 
@@ -153,7 +164,13 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $dateRange = $this->resolveDateRange();
 
         return Budget::query()
-            ->when($applyTabAndOverBudget && $this->activeTab !== 'all', fn (Builder $q) => $q->where('type', $this->activeTab))
+            ->when($applyTabAndOverBudget && $this->activeTab !== 'all', function (Builder $q) {
+                if ($this->activeTab === 'pending') {
+                    $q->where('status', 'pending');
+                } else {
+                    $q->where('type', $this->activeTab);
+                }
+            })
             ->when($dateRange, fn (Builder $q) => $q->whereBetween('created_at', $dateRange))
             ->when($this->filterPemintaId, fn (Builder $q) => $q->where('peminta_id', $this->filterPemintaId))
             ->when($this->filterWorkOrderId, fn (Builder $q) => $q->where('work_order_id', $this->filterWorkOrderId))
@@ -256,6 +273,41 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $this->resetPage();
     }
 
+    public function updateBudgetStatus(int $id, string $newStatus): void
+    {
+        if (! in_array($newStatus, ['approved', 'rejected', 'pending'], true)) {
+            return;
+        }
+
+        if (! $this->canApproveBudget()) {
+            $this->dispatch('notify', message: 'Akses ditolak: Hanya Lead/Manager/Admin yang dapat menyetujui atau menolak pengajuan.');
+            return;
+        }
+
+        $budget = Budget::with('workOrder')->findOrFail($id);
+        $budget->update(['status' => $newStatus]);
+
+        $statusLabel = match ($newStatus) {
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
+            default => 'Menunggu Persetujuan',
+        };
+
+        if ($budget->workOrder) {
+            $budget->workOrder->logs()->create([
+                'user_id' => Auth::id(),
+                'action' => "Status Anggaran [{$budget->code}]: {$statusLabel}",
+                'note' => "Keperluan: {$budget->title} • Oleh: " . (Auth::user()?->name ?? 'Approver'),
+            ]);
+        }
+
+        if ($this->selectedBudget && $this->selectedBudget->id === $budget->id) {
+            $this->selectedBudget = $budget->fresh(['peminta', 'workOrder', 'items']);
+        }
+
+        $this->dispatch('notify', message: "{$budget->code} ditandai sebagai {$statusLabel}.");
+    }
+
     public function exportCsv(): StreamedResponse
     {
         $records = $this->buildFilteredBudgetQuery(true)
@@ -280,6 +332,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             fputcsv($handle, [
                 'Kode',
                 'Jenis',
+                'Status Persetujuan',
                 'Tanggal Catat (WIB)',
                 'Keperluan',
                 'Inisial Peminta',
@@ -300,6 +353,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             foreach ($records as $budget) {
                 $isAnggaran = $budget->type === 'anggaran';
                 $jenisLabel = $isAnggaran ? 'Anggaran' : 'Pembelian Langsung';
+                $approvalLabel = match ($budget->status) {
+                    'pending' => 'Menunggu Persetujuan',
+                    'rejected' => 'Ditolak',
+                    default => 'Disetujui',
+                };
                 $limit = $isAnggaran ? (int) $budget->limit_amount : 0;
                 $totalUsed = (int) $budget->items->sum('amount');
                 $sisa = $isAnggaran ? ($limit - $totalUsed) : 0;
@@ -314,6 +372,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     fputcsv($handle, [
                         $budget->code,
                         $jenisLabel,
+                        $approvalLabel,
                         $createdAt,
                         $budget->title,
                         $budget->peminta?->inisial ?? '',
@@ -552,7 +611,13 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return;
         }
 
-        $code = DB::transaction(function () use ($cleanLimit) {
+        // Pengajuan Anggaran baru masuk sebagai 'pending' (kecuali dibuat langsung oleh Approver),
+        // sedangkan Pembelian Langsung otomatis 'approved'.
+        $initialStatus = ($this->type === 'anggaran' && ! $this->canApproveBudget())
+            ? 'pending'
+            : 'approved';
+
+        $code = DB::transaction(function () use ($cleanLimit, $initialStatus) {
             $prefix = $this->type === 'anggaran' ? 'ANG-' . date('Y') . '-' : 'BL-' . date('Y') . '-';
             $lastCode = Budget::where('code', 'like', "{$prefix}%")->orderByDesc('id')->lockForUpdate()->value('code');
             $nextNum = $lastCode ? ((int) substr($lastCode, strlen($prefix))) + 1 : 1;
@@ -569,7 +634,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 'work_order_id' => $this->work_order_id ?: null,
                 'limit_amount' => $cleanLimit,
                 'notes' => $this->notes ?: null,
-                'status' => 'approved',
+                'status' => $initialStatus,
                 'user_id' => Auth::id(),
             ]);
 
@@ -599,10 +664,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 $jenisLabel = $this->type === 'anggaran' ? 'Anggaran' : 'Pembelian Langsung';
                 $pemintaName = $budget->peminta?->name ?? 'Tim';
                 $formattedTotal = 'Rp ' . number_format($totalSpent, 0, ',', '.');
+                $statusText = $initialStatus === 'pending' ? ' [Menunggu Approval]' : '';
 
                 $budget->workOrder->logs()->create([
                     'user_id' => Auth::id(),
-                    'action' => "{$jenisLabel} [{$generatedCode}]: {$this->title} ({$formattedTotal})",
+                    'action' => "{$jenisLabel}{$statusText} [{$generatedCode}]: {$this->title} ({$formattedTotal})",
                     'note' => "Peminta: {$pemintaName} • Rincian: " . implode(', ', $itemSummaries),
                 ]);
             }
@@ -612,7 +678,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $this->reset(['itemReceipts']);
         $this->dispatch('budget-form-saved');
-        $this->dispatch('notify', message: "{$code} berhasil disimpan.");
+        $toastMsg = $initialStatus === 'pending'
+            ? "{$code} diajukan & menunggu persetujuan."
+            : "{$code} berhasil disimpan.";
+        $this->dispatch('notify', message: $toastMsg);
     }
 
     public function openDetail(int $id): void
@@ -932,11 +1001,13 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $totalLimit = (int) $summaryBase()
             ->where('type', 'anggaran')
+            ->where('status', '!=', 'rejected')
             ->sum('limit_amount');
 
         $totalUsedAnggaran = (int) DB::table('budget_items')
             ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
             ->where('budgets.type', 'anggaran')
+            ->where('budgets.status', '!=', 'rejected')
             ->when($dateRange, fn ($q) => $q->whereBetween('budgets.created_at', $dateRange))
             ->when($this->filterPemintaId, fn ($q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
             ->when($this->filterWorkOrderId, fn ($q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId))
@@ -945,6 +1016,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $totalDirectPurchase = (int) DB::table('budget_items')
             ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
             ->where('budgets.type', 'pembelian_langsung')
+            ->where('budgets.status', '!=', 'rejected')
             ->when($dateRange, fn ($q) => $q->whereBetween('budgets.created_at', $dateRange))
             ->when($this->filterPemintaId, fn ($q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
             ->when($this->filterWorkOrderId, fn ($q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId))
@@ -952,7 +1024,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $overBudgetCount = $summaryBase()
             ->where('type', 'anggaran')
+            ->where('status', '!=', 'rejected')
             ->whereRaw('limit_amount < COALESCE((SELECT SUM(amount) FROM budget_items WHERE budget_items.budget_id = budgets.id), 0)')
+            ->count();
+
+        $pendingCount = $summaryBase()
+            ->where('status', 'pending')
             ->count();
 
         $karyawanOptions = Karyawan::orderBy('name')
@@ -985,12 +1062,35 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'totalRemaining' => $totalLimit - $totalUsedAnggaran,
             'totalDirectPurchase' => $totalDirectPurchase,
             'overBudgetCount' => $overBudgetCount,
+            'pendingCount' => $pendingCount,
+            'canApprove' => $this->canApproveBudget(),
         ];
     }
 };
 ?>
 
-<div x-data="{ openForm(type) { $dispatch('budget-form-open'); $wire.openCreateModal(type); } }" class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
+<div
+    x-data="{
+        lightboxOpen: false,
+        lightboxUrl: '',
+        lightboxTitle: '',
+        openForm(type) {
+            $dispatch('budget-form-open');
+            $wire.openCreateModal(type);
+        },
+        openLightbox(url, title = 'Bukti Nota') {
+            this.lightboxUrl = url;
+            this.lightboxTitle = title;
+            this.lightboxOpen = true;
+        },
+        closeLightbox() {
+            this.lightboxOpen = false;
+            setTimeout(() => { this.lightboxUrl = ''; }, 180);
+        }
+    }"
+    @open-receipt-lightbox.window="openLightbox($event.detail.url, $event.detail.title)"
+    class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5"
+>
     <!-- Hero Banner -->
     <div class="relative rounded-2xl bg-gradient-to-br from-[#13201B] via-[#1B2E26] to-[#233B31] text-white px-5 sm:px-6 py-5 overflow-hidden shadow-md border border-[#C89B54]/20 animate-card">
         <div class="absolute -top-16 -right-12 w-72 h-72 rounded-full bg-[#C89B54]/35 blur-3xl pointer-events-none animate-glow"></div>
@@ -1092,12 +1192,18 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     <!-- Baris Filter & Pencarian -->
     <div class="space-y-2.5 animate-card delay-150">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <!-- Kiri: Tab Jenis + Over-Budget -->
+            <!-- Kiri: Tab Jenis + Pending Approval + Over-Budget -->
             <div class="flex flex-wrap items-center gap-2">
                 <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 overflow-x-auto max-w-full">
                     <button type="button" wire:click="setTab('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'all' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Semua</button>
                     <button type="button" wire:click="setTab('anggaran')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'anggaran' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Anggaran</button>
                     <button type="button" wire:click="setTab('pembelian_langsung')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'pembelian_langsung' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Pembelian Langsung</button>
+                    <button type="button" wire:click="setTab('pending')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 {{ $activeTab === 'pending' ? 'bg-white text-amber-900 shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">
+                        <span>Menunggu Approval</span>
+                        @if ($pendingCount > 0)
+                            <span class="px-1.5 py-0.2 rounded-md font-mono text-[10px] {{ $activeTab === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-amber-500/20 text-amber-900' }}">{{ $pendingCount }}</span>
+                        @endif
+                    </button>
                 </div>
 
                 <!-- Filter Over-Budget -->
@@ -1142,7 +1248,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         <!-- Baris Filter Lanjutan: Periode, Peminta, Tugas R&D -->
         <div class="flex flex-wrap items-center gap-2">
-            <!-- Filter Periode -->
             <select
                 wire:model.live="periodFilter"
                 class="h-8.5 px-3 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-stone-700 focus:border-[#172620] outline-none transition-colors cursor-pointer"
@@ -1436,10 +1541,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 data-id="{{ $budget->id }}"
                 wire:click="openDetail({{ $budget->id }})"
                 :class="deletingId === {{ $budget->id }} ? 'card-deleting' : 'card-hover'"
-                class="bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md cursor-pointer"
+                class="bg-white border {{ $budget->status === 'rejected' ? 'border-red-200/80 opacity-85' : ($budget->status === 'pending' ? 'border-amber-300/90' : 'border-stone-200/90') }} hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md cursor-pointer"
             >
                 <div class="space-y-3">
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
                         <div class="flex items-center gap-1.5">
                             <span class="font-mono text-[11px] font-bold text-stone-500">{{ $budget->code }}</span>
                             @if ($receiptCount > 0)
@@ -1450,10 +1555,17 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             @endif
                         </div>
 
-                        <div class="flex items-center gap-1.5">
-                            @if ($budget->type === 'anggaran' && $sisa < 0)
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            @if ($budget->status === 'pending')
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">Menunggu Approval</span>
+                            @elseif ($budget->status === 'rejected')
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">Ditolak</span>
+                            @endif
+
+                            @if ($budget->type === 'anggaran' && $sisa < 0 && $budget->status !== 'rejected')
                                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">Over-Budget</span>
                             @endif
+
                             @if ($budget->type === 'anggaran')
                                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Anggaran</span>
                             @else
@@ -1543,7 +1655,30 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     @endif
                 </div>
 
-                <div class="pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2">
+                <!-- Tombol Aksi Cepat Approval untuk Approver jika masih Pending -->
+                @if ($canApprove && $budget->status === 'pending')
+                    <div @click.stop class="pt-2.5 border-t border-amber-200/80 flex items-center justify-between gap-2">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Persetujuan:</span>
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                wire:click.stop="updateBudgetStatus({{ $budget->id }}, 'rejected')"
+                                class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-[11px] font-bold text-red-700 transition cursor-pointer"
+                            >
+                                Tolak
+                            </button>
+                            <button
+                                type="button"
+                                wire:click.stop="updateBudgetStatus({{ $budget->id }}, 'approved')"
+                                class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-[11px] font-bold text-white shadow-2xs transition cursor-pointer"
+                            >
+                                &#10003; Setujui
+                            </button>
+                        </div>
+                    </div>
+                @endif
+
+                <div class="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
                     <span class="text-[11px] text-stone-400 font-mono">
                         {{ $budget->created_at->timezone('Asia/Jakarta')->format('d M Y • H:i') }} WIB
                     </span>
@@ -1662,6 +1797,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 <span>Pembelian Langsung</span>
                             </button>
                         </div>
+                        @if (! $editingId && $type === 'anggaran' && ! $canApprove)
+                            <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5 mt-2">
+                                Pengajuan Anggaran baru akan berstatus <strong>Menunggu Approval</strong> sampai disetujui Lead/Admin.
+                            </p>
+                        @endif
                     </div>
 
                     <!-- Baris 1: Keperluan & Peminta -->
@@ -1851,9 +1991,17 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                                     &#10003; {{ $itemReceipts[$index]->getClientOriginalName() }}
                                                 </span>
                                             @elseif (! empty($row['receipt_path']))
-                                                <a href="{{ Storage::disk('public')->url($row['receipt_path']) }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">
-                                                    Lihat Nota Tersimpan
-                                                </a>
+                                                @php
+                                                    $rowUrl = Storage::disk('public')->url($row['receipt_path']);
+                                                    $rowIsPdf = str_ends_with(strtolower($row['receipt_path']), '.pdf');
+                                                @endphp
+                                                @if ($rowIsPdf)
+                                                    <a href="{{ $rowUrl }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">Lihat PDF Tersimpan</a>
+                                                @else
+                                                    <button type="button" @click="$dispatch('open-receipt-lightbox', { url: @js($rowUrl), title: @js($row['item_name'] ?: 'Bukti Nota') })" class="text-emerald-700 hover:underline font-semibold cursor-pointer">
+                                                        Lihat Nota Tersimpan
+                                                    </button>
+                                                @endif
                                                 <button type="button" wire:click="markFormItemReceiptRemoved({{ $index }})" class="text-red-500 hover:text-red-700 font-bold cursor-pointer" title="Hapus lampiran">&times;</button>
                                             @endif
                                         </div>
@@ -1950,6 +2098,14 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 @else
                                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">Pembelian Langsung</span>
                                 @endif
+
+                                @if ($selectedBudget->status === 'pending')
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">Menunggu Approval</span>
+                                @elseif ($selectedBudget->status === 'rejected')
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">Ditolak</span>
+                                @else
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Disetujui</span>
+                                @endif
                             </div>
                             <h3 class="text-base font-extrabold text-stone-900 tracking-tight truncate">{{ $selectedBudget->title }}</h3>
 
@@ -1992,6 +2148,42 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
                 <!-- Body Modal -->
                 <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+                    <!-- Banner Persetujuan di Modal Detail untuk Approver -->
+                    @if ($canApprove && $isBudgetType)
+                        <div class="p-3.5 rounded-2xl {{ $selectedBudget->status === 'pending' ? 'bg-amber-50/90 border-amber-200' : ($selectedBudget->status === 'rejected' ? 'bg-red-50/70 border-red-200' : 'bg-emerald-50/60 border-emerald-200') }} border flex flex-wrap items-center justify-between gap-2.5">
+                            <div class="text-xs">
+                                <span class="font-bold text-stone-800 block">Kontrol Persetujuan Anggaran</span>
+                                <span class="text-[11px] text-stone-500">
+                                    Status saat ini:
+                                    <strong class="{{ $selectedBudget->status === 'pending' ? 'text-amber-800' : ($selectedBudget->status === 'rejected' ? 'text-red-700' : 'text-emerald-700') }}">
+                                        {{ $selectedBudget->status === 'pending' ? 'Menunggu Approval' : ($selectedBudget->status === 'rejected' ? 'Ditolak' : 'Disetujui') }}
+                                    </strong>
+                                </span>
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                @if ($selectedBudget->status !== 'rejected')
+                                    <button
+                                        type="button"
+                                        wire:click="updateBudgetStatus({{ $selectedBudget->id }}, 'rejected')"
+                                        class="h-8 px-3 rounded-xl bg-white hover:bg-red-50 border border-red-200 text-xs font-bold text-red-700 transition cursor-pointer"
+                                    >
+                                        Tolak
+                                    </button>
+                                @endif
+                                @if ($selectedBudget->status !== 'approved')
+                                    <button
+                                        type="button"
+                                        wire:click="updateBudgetStatus({{ $selectedBudget->id }}, 'approved')"
+                                        class="h-8 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs transition cursor-pointer"
+                                    >
+                                        &#10003; Setujui Anggaran
+                                    </button>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
+
                     <!-- Ringkasan Nominal -->
                     @if ($isBudgetType)
                         <div class="p-4 rounded-2xl {{ $currentRemaining < 0 ? 'bg-red-50/50 border-red-200/80' : 'bg-stone-50/90 border-stone-200/80' }} border space-y-3">
@@ -2029,7 +2221,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         </div>
                     @endif
 
-                    <!-- Daftar Item (dengan Inline Edit, Hapus, & Lihat Nota) -->
+                    <!-- Daftar Item (dengan Thumbnail Gambar Nota + Lightbox Zoom, Inline Edit, & Hapus) -->
                     <div class="space-y-2">
                         <div class="flex items-center justify-between px-0.5">
                             <span class="text-xs font-extrabold text-stone-800">Rincian Item</span>
@@ -2096,7 +2288,15 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                             @if ($editItemReceipt)
                                                 <span class="text-emerald-700 font-semibold truncate max-w-[180px]">&#10003; {{ $editItemReceipt->getClientOriginalName() }}</span>
                                             @elseif ($editItemExistingReceipt && ! $removeEditItemReceipt)
-                                                <a href="{{ Storage::disk('public')->url($editItemExistingReceipt) }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">Lihat Nota</a>
+                                                @php
+                                                    $editReceiptUrl = Storage::disk('public')->url($editItemExistingReceipt);
+                                                    $editReceiptIsPdf = str_ends_with(strtolower($editItemExistingReceipt), '.pdf');
+                                                @endphp
+                                                @if ($editReceiptIsPdf)
+                                                    <a href="{{ $editReceiptUrl }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">Lihat PDF</a>
+                                                @else
+                                                    <button type="button" @click="$dispatch('open-receipt-lightbox', { url: @js($editReceiptUrl), title: @js($item->item_name) })" class="text-emerald-700 hover:underline font-semibold cursor-pointer">Lihat Nota</button>
+                                                @endif
                                                 <button type="button" wire:click="$set('removeEditItemReceipt', true)" class="text-red-600 hover:underline font-semibold cursor-pointer">Hapus Nota</button>
                                             @endif
                                         </div>
@@ -2120,32 +2320,64 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                         </div>
                                     </form>
                                 @else
-                                    <!-- Baris Item Normal -->
-                                    <div wire:key="detail-item-{{ $item->id }}" class="px-4 py-3 flex items-center justify-between gap-3 text-xs bg-white hover:bg-stone-50/60 transition group">
-                                        <div class="min-w-0 space-y-1">
-                                            <div class="flex items-center gap-2">
-                                                <p class="font-bold text-stone-900 truncate">{{ $item->item_name }}</p>
-                                                @if ($item->receipt_path)
-                                                    <a
-                                                        href="{{ Storage::disk('public')->url($item->receipt_path) }}"
-                                                        target="_blank"
-                                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold text-emerald-800 shrink-0 transition"
-                                                        title="Buka lampiran nota/struk"
-                                                    >
-                                                        <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" /></svg>
-                                                        <span>Nota</span>
-                                                    </a>
-                                                @endif
+                                    @php
+                                        $receiptUrl = $item->receipt_path ? Storage::disk('public')->url($item->receipt_path) : null;
+                                        $isPdfReceipt = $item->receipt_path && str_ends_with(strtolower($item->receipt_path), '.pdf');
+                                    @endphp
+                                    <!-- Baris Item Normal dengan Preview Thumbnail Nota -->
+                                    <div wire:key="detail-item-{{ $item->id }}" class="px-4 py-3 flex items-start justify-between gap-3 text-xs bg-white hover:bg-stone-50/60 transition group">
+                                        <div class="flex items-start gap-3 min-w-0">
+                                            @if ($receiptUrl && ! $isPdfReceipt)
+                                                <button
+                                                    type="button"
+                                                    @click="$dispatch('open-receipt-lightbox', { url: @js($receiptUrl), title: @js($item->item_name . ' — Rp ' . number_format($item->amount, 0, ',', '.')) })"
+                                                    class="relative w-12 h-12 rounded-xl overflow-hidden border border-stone-200 bg-stone-100 shrink-0 group/thumb cursor-pointer shadow-2xs"
+                                                    title="Klik untuk memperbesar foto nota"
+                                                >
+                                                    <img src="{{ $receiptUrl }}" alt="Nota {{ $item->item_name }}" class="w-full h-full object-cover group-hover/thumb:scale-110 transition-transform duration-200">
+                                                    <span class="absolute inset-0 bg-black/0 group-hover/thumb:bg-black/35 flex items-center justify-center transition">
+                                                        <svg class="w-4 h-4 text-white opacity-0 group-hover/thumb:opacity-100 transition" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607ZM10.5 7.5v6m3-3h-6" />
+                                                        </svg>
+                                                    </span>
+                                                </button>
+                                            @elseif ($receiptUrl && $isPdfReceipt)
+                                                <a
+                                                    href="{{ $receiptUrl }}"
+                                                    target="_blank"
+                                                    class="w-12 h-12 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100/70 text-red-700 flex flex-col items-center justify-center shrink-0 transition"
+                                                    title="Buka dokumen PDF nota"
+                                                >
+                                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+                                                    </svg>
+                                                    <span class="font-mono text-[9px] font-extrabold mt-0.5">PDF</span>
+                                                </a>
+                                            @endif
+
+                                            <div class="min-w-0 space-y-1">
+                                                <div class="flex items-center gap-2 flex-wrap">
+                                                    <p class="font-bold text-stone-900 truncate">{{ $item->item_name }}</p>
+                                                    @if ($receiptUrl && ! $isPdfReceipt)
+                                                        <button
+                                                            type="button"
+                                                            @click="$dispatch('open-receipt-lightbox', { url: @js($receiptUrl), title: @js($item->item_name . ' — Rp ' . number_format($item->amount, 0, ',', '.')) })"
+                                                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold text-emerald-800 shrink-0 transition cursor-pointer"
+                                                        >
+                                                            <span>Zoom Nota</span>
+                                                        </button>
+                                                    @endif
+                                                </div>
+                                                <p class="text-[11px] text-stone-400 font-mono">
+                                                    {{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
+                                                    @if ($item->note)
+                                                        &middot; <span class="font-sans text-stone-500">{{ $item->note }}</span>
+                                                    @endif
+                                                </p>
                                             </div>
-                                            <p class="text-[11px] text-stone-400 font-mono">
-                                                {{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
-                                                @if ($item->note)
-                                                    &middot; <span class="font-sans text-stone-500">{{ $item->note }}</span>
-                                                @endif
-                                            </p>
                                         </div>
 
-                                        <div class="flex items-center gap-2 shrink-0">
+                                        <div class="flex items-center gap-2 shrink-0 pt-0.5">
                                             <span class="font-mono font-extrabold text-stone-800">Rp {{ number_format($item->amount, 0, ',', '.') }}</span>
 
                                             @if ($canManageSelected)
@@ -2195,10 +2427,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 get projectedTotal() { return this.used + this.draftAmount; },
                                 get overBy() { return Math.max(0, this.projectedTotal - this.limit); },
                                 get isOverBudget() { return this.isAnggaran && this.limit > 0 && this.projectedTotal > this.limit; },
-                                format(val) {
-                                    const digits = String(val ?? '').replace(/\D/g, '');
-                                    return digits ? Number(digits).toLocaleString('id-ID') : '';
-                                },
                                 onNominalInput(e) {
                                     const digits = e.target.value.replace(/\D/g, '');
                                     e.target.value = digits ? Number(digits).toLocaleString('id-ID') : '';
@@ -2343,6 +2571,49 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         </div>
         @endteleport
     @endif
+
+    <!-- LIGHTBOX ZOOM FOTO NOTA -->
+    @teleport('body')
+        <div
+            x-show="lightboxOpen"
+            x-transition.opacity.duration.150ms
+            @keydown.escape.window="if (lightboxOpen) closeLightbox()"
+            @click.self="closeLightbox()"
+            style="display: none; z-index: 10050;"
+            class="fixed inset-0 bg-stone-950/90 backdrop-blur-xs flex flex-col items-center justify-center p-4"
+        >
+            <div class="w-full max-w-4xl flex items-center justify-between gap-3 text-white mb-3">
+                <p class="text-xs sm:text-sm font-bold truncate" x-text="lightboxTitle"></p>
+                <div class="flex items-center gap-2 shrink-0">
+                    <a
+                        :href="lightboxUrl"
+                        target="_blank"
+                        class="h-8 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition"
+                    >
+                        <span>Buka Tab Baru</span>
+                    </a>
+                    <button
+                        type="button"
+                        @click="closeLightbox()"
+                        class="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
+                        title="Tutup (ESC)"
+                    >
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="max-w-4xl max-h-[82vh] flex items-center justify-center overflow-hidden rounded-2xl bg-stone-900 border border-white/10 shadow-2xl">
+                <img
+                    :src="lightboxUrl"
+                    :alt="lightboxTitle"
+                    class="max-w-full max-h-[82vh] object-contain select-none"
+                >
+            </div>
+        </div>
+    @endteleport
 
     <!-- MODAL KONFIRMASI HAPUS ITEM -->
     @if ($showDeleteItemModal)
