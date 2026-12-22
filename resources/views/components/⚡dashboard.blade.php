@@ -233,4 +233,9 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
             </div>
         </div>
     </div>
+
+    <!-- Widget Laporan Keuangan R&D (Lebar Penuh) -->
+    <div class="w-full">
+        <livewire:budgets.budget-report :is-widget="true" :months-range="6" />
+    </div>
 </div>
