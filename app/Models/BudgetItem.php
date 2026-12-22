@@ -12,6 +12,7 @@ class BudgetItem extends Model
         'item_name',
         'amount',
         'note',
+        'receipt_path',
         'spent_at',
     ];
 

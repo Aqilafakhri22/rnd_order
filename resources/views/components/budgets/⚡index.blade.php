@@ -328,7 +328,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         $item?->item_name ?? '',
                         $item ? (int) $item->amount : 0,
                         $item?->note ?? '',
-                        $item?->receipt_path ? asset('storage/' . $item->receipt_path) : '',
+                        $item?->receipt_path ? Storage::disk('public')->url($item->receipt_path) : '',
                     ], ';');
                 }
             }
@@ -1851,7 +1851,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                                     &#10003; {{ $itemReceipts[$index]->getClientOriginalName() }}
                                                 </span>
                                             @elseif (! empty($row['receipt_path']))
-                                                <a href="{{ asset('storage/' . $row['receipt_path']) }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">
+                                                <a href="{{ Storage::disk('public')->url($row['receipt_path']) }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">
                                                     Lihat Nota Tersimpan
                                                 </a>
                                                 <button type="button" wire:click="markFormItemReceiptRemoved({{ $index }})" class="text-red-500 hover:text-red-700 font-bold cursor-pointer" title="Hapus lampiran">&times;</button>
@@ -2096,7 +2096,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                             @if ($editItemReceipt)
                                                 <span class="text-emerald-700 font-semibold truncate max-w-[180px]">&#10003; {{ $editItemReceipt->getClientOriginalName() }}</span>
                                             @elseif ($editItemExistingReceipt && ! $removeEditItemReceipt)
-                                                <a href="{{ asset('storage/' . $editItemExistingReceipt) }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">Lihat Nota</a>
+                                                <a href="{{ Storage::disk('public')->url($editItemExistingReceipt) }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">Lihat Nota</a>
                                                 <button type="button" wire:click="$set('removeEditItemReceipt', true)" class="text-red-600 hover:underline font-semibold cursor-pointer">Hapus Nota</button>
                                             @endif
                                         </div>
@@ -2127,7 +2127,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                                 <p class="font-bold text-stone-900 truncate">{{ $item->item_name }}</p>
                                                 @if ($item->receipt_path)
                                                     <a
-                                                        href="{{ asset('storage/' . $item->receipt_path) }}"
+                                                        href="{{ Storage::disk('public')->url($item->receipt_path) }}"
                                                         target="_blank"
                                                         class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold text-emerald-800 shrink-0 transition"
                                                         title="Buka lampiran nota/struk"
