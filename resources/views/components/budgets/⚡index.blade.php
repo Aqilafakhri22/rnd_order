@@ -20,7 +20,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     use WithFileUploads;
     use WithPagination;
 
-    public string $activeTab = 'all'; // all | anggaran | pembelian_langsung | pending
+    public string $activeTab = 'all'; // all | anggaran | pembelian_langsung
     public string $search = '';
     public string $periodFilter = 'all'; // all | this_month | last_month | this_year | custom
     public string $customMonth = '';     // format YYYY-MM
@@ -97,18 +97,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         ];
     }
 
-    protected function canApproveBudget(): bool
-    {
-        $user = Auth::user();
-        if (! $user) {
-            return false;
-        }
-
-        $role = strtolower((string) ($user->role ?? ''));
-
-        return in_array($role, ['admin', 'superadmin', 'lead', 'manager', 'kadiv'], true);
-    }
-
     protected function canManageBudget(Budget $budget): bool
     {
         $user = Auth::user();
@@ -116,7 +104,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return false;
         }
 
-        if ($this->canApproveBudget()) {
+        $role = strtolower((string) ($user->role ?? ''));
+        if (in_array($role, ['admin', 'superadmin', 'lead', 'manager', 'kadiv'], true)) {
             return true;
         }
 
@@ -165,11 +154,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         return Budget::query()
             ->when($applyTabAndOverBudget && $this->activeTab !== 'all', function (Builder $q) {
-                if ($this->activeTab === 'pending') {
-                    $q->where('status', 'pending');
-                } else {
-                    $q->where('type', $this->activeTab);
-                }
+                $q->where('type', $this->activeTab);
             })
             ->when($dateRange, fn (Builder $q) => $q->whereBetween('created_at', $dateRange))
             ->when($this->filterPemintaId, fn (Builder $q) => $q->where('peminta_id', $this->filterPemintaId))
@@ -273,41 +258,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $this->resetPage();
     }
 
-    public function updateBudgetStatus(int $id, string $newStatus): void
-    {
-        if (! in_array($newStatus, ['approved', 'rejected', 'pending'], true)) {
-            return;
-        }
-
-        if (! $this->canApproveBudget()) {
-            $this->dispatch('notify', message: 'Akses ditolak: Hanya Lead/Manager/Admin yang dapat menyetujui atau menolak pengajuan.');
-            return;
-        }
-
-        $budget = Budget::with('workOrder')->findOrFail($id);
-        $budget->update(['status' => $newStatus]);
-
-        $statusLabel = match ($newStatus) {
-            'approved' => 'Disetujui',
-            'rejected' => 'Ditolak',
-            default => 'Menunggu Persetujuan',
-        };
-
-        if ($budget->workOrder) {
-            $budget->workOrder->logs()->create([
-                'user_id' => Auth::id(),
-                'action' => "Status Anggaran [{$budget->code}]: {$statusLabel}",
-                'note' => "Keperluan: {$budget->title} • Oleh: " . (Auth::user()?->name ?? 'Approver'),
-            ]);
-        }
-
-        if ($this->selectedBudget && $this->selectedBudget->id === $budget->id) {
-            $this->selectedBudget = $budget->fresh(['peminta', 'workOrder', 'items']);
-        }
-
-        $this->dispatch('notify', message: "{$budget->code} ditandai sebagai {$statusLabel}.");
-    }
-
     public function exportCsv(): StreamedResponse
     {
         $records = $this->buildFilteredBudgetQuery(true)
@@ -332,7 +282,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             fputcsv($handle, [
                 'Kode',
                 'Jenis',
-                'Status Persetujuan',
                 'Tanggal Catat (WIB)',
                 'Keperluan',
                 'Inisial Peminta',
@@ -353,11 +302,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             foreach ($records as $budget) {
                 $isAnggaran = $budget->type === 'anggaran';
                 $jenisLabel = $isAnggaran ? 'Anggaran' : 'Pembelian Langsung';
-                $approvalLabel = match ($budget->status) {
-                    'pending' => 'Menunggu Persetujuan',
-                    'rejected' => 'Ditolak',
-                    default => 'Disetujui',
-                };
                 $limit = $isAnggaran ? (int) $budget->limit_amount : 0;
                 $totalUsed = (int) $budget->items->sum('amount');
                 $sisa = $isAnggaran ? ($limit - $totalUsed) : 0;
@@ -372,7 +316,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     fputcsv($handle, [
                         $budget->code,
                         $jenisLabel,
-                        $approvalLabel,
                         $createdAt,
                         $budget->title,
                         $budget->peminta?->inisial ?? '',
@@ -611,13 +554,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return;
         }
 
-        // Pengajuan Anggaran baru masuk sebagai 'pending' (kecuali dibuat langsung oleh Approver),
-        // sedangkan Pembelian Langsung otomatis 'approved'.
-        $initialStatus = ($this->type === 'anggaran' && ! $this->canApproveBudget())
-            ? 'pending'
-            : 'approved';
-
-        $code = DB::transaction(function () use ($cleanLimit, $initialStatus) {
+        $code = DB::transaction(function () use ($cleanLimit) {
             $prefix = $this->type === 'anggaran' ? 'ANG-' . date('Y') . '-' : 'BL-' . date('Y') . '-';
             $lastCode = Budget::where('code', 'like', "{$prefix}%")->orderByDesc('id')->lockForUpdate()->value('code');
             $nextNum = $lastCode ? ((int) substr($lastCode, strlen($prefix))) + 1 : 1;
@@ -634,7 +571,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 'work_order_id' => $this->work_order_id ?: null,
                 'limit_amount' => $cleanLimit,
                 'notes' => $this->notes ?: null,
-                'status' => $initialStatus,
+                'status' => 'approved',
                 'user_id' => Auth::id(),
             ]);
 
@@ -664,11 +601,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 $jenisLabel = $this->type === 'anggaran' ? 'Anggaran' : 'Pembelian Langsung';
                 $pemintaName = $budget->peminta?->name ?? 'Tim';
                 $formattedTotal = 'Rp ' . number_format($totalSpent, 0, ',', '.');
-                $statusText = $initialStatus === 'pending' ? ' [Menunggu Approval]' : '';
 
                 $budget->workOrder->logs()->create([
                     'user_id' => Auth::id(),
-                    'action' => "{$jenisLabel}{$statusText} [{$generatedCode}]: {$this->title} ({$formattedTotal})",
+                    'action' => "{$jenisLabel} [{$generatedCode}]: {$this->title} ({$formattedTotal})",
                     'note' => "Peminta: {$pemintaName} • Rincian: " . implode(', ', $itemSummaries),
                 ]);
             }
@@ -678,10 +614,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $this->reset(['itemReceipts']);
         $this->dispatch('budget-form-saved');
-        $toastMsg = $initialStatus === 'pending'
-            ? "{$code} diajukan & menunggu persetujuan."
-            : "{$code} berhasil disimpan.";
-        $this->dispatch('notify', message: $toastMsg);
+        $this->dispatch('notify', message: "{$code} berhasil disimpan.");
     }
 
     public function openDetail(int $id): void
@@ -1001,13 +934,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $totalLimit = (int) $summaryBase()
             ->where('type', 'anggaran')
-            ->where('status', '!=', 'rejected')
             ->sum('limit_amount');
 
         $totalUsedAnggaran = (int) DB::table('budget_items')
             ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
             ->where('budgets.type', 'anggaran')
-            ->where('budgets.status', '!=', 'rejected')
             ->when($dateRange, fn ($q) => $q->whereBetween('budgets.created_at', $dateRange))
             ->when($this->filterPemintaId, fn ($q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
             ->when($this->filterWorkOrderId, fn ($q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId))
@@ -1016,7 +947,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $totalDirectPurchase = (int) DB::table('budget_items')
             ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
             ->where('budgets.type', 'pembelian_langsung')
-            ->where('budgets.status', '!=', 'rejected')
             ->when($dateRange, fn ($q) => $q->whereBetween('budgets.created_at', $dateRange))
             ->when($this->filterPemintaId, fn ($q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
             ->when($this->filterWorkOrderId, fn ($q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId))
@@ -1024,12 +954,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $overBudgetCount = $summaryBase()
             ->where('type', 'anggaran')
-            ->where('status', '!=', 'rejected')
             ->whereRaw('limit_amount < COALESCE((SELECT SUM(amount) FROM budget_items WHERE budget_items.budget_id = budgets.id), 0)')
-            ->count();
-
-        $pendingCount = $summaryBase()
-            ->where('status', 'pending')
             ->count();
 
         $karyawanOptions = Karyawan::orderBy('name')
@@ -1062,8 +987,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'totalRemaining' => $totalLimit - $totalUsedAnggaran,
             'totalDirectPurchase' => $totalDirectPurchase,
             'overBudgetCount' => $overBudgetCount,
-            'pendingCount' => $pendingCount,
-            'canApprove' => $this->canApproveBudget(),
         ];
     }
 };
@@ -1192,18 +1115,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     <!-- Baris Filter & Pencarian -->
     <div class="space-y-2.5 animate-card delay-150">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <!-- Kiri: Tab Jenis + Pending Approval + Over-Budget -->
+            <!-- Kiri: Tab Jenis + Over-Budget -->
             <div class="flex flex-wrap items-center gap-2">
                 <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 overflow-x-auto max-w-full">
                     <button type="button" wire:click="setTab('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'all' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Semua</button>
                     <button type="button" wire:click="setTab('anggaran')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'anggaran' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Anggaran</button>
                     <button type="button" wire:click="setTab('pembelian_langsung')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'pembelian_langsung' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Pembelian Langsung</button>
-                    <button type="button" wire:click="setTab('pending')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 {{ $activeTab === 'pending' ? 'bg-white text-amber-900 shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">
-                        <span>Menunggu Approval</span>
-                        @if ($pendingCount > 0)
-                            <span class="px-1.5 py-0.2 rounded-md font-mono text-[10px] {{ $activeTab === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-amber-500/20 text-amber-900' }}">{{ $pendingCount }}</span>
-                        @endif
-                    </button>
                 </div>
 
                 <!-- Filter Over-Budget -->
@@ -1541,7 +1458,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 data-id="{{ $budget->id }}"
                 wire:click="openDetail({{ $budget->id }})"
                 :class="deletingId === {{ $budget->id }} ? 'card-deleting' : 'card-hover'"
-                class="bg-white border {{ $budget->status === 'rejected' ? 'border-red-200/80 opacity-85' : ($budget->status === 'pending' ? 'border-amber-300/90' : 'border-stone-200/90') }} hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md cursor-pointer"
+                class="bg-white border border-stone-200/90 hover:border-[#13201B]/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-2xs hover:shadow-md cursor-pointer"
             >
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -1556,13 +1473,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         </div>
 
                         <div class="flex items-center gap-1.5 flex-wrap">
-                            @if ($budget->status === 'pending')
-                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">Menunggu Approval</span>
-                            @elseif ($budget->status === 'rejected')
-                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">Ditolak</span>
-                            @endif
-
-                            @if ($budget->type === 'anggaran' && $sisa < 0 && $budget->status !== 'rejected')
+                            @if ($budget->type === 'anggaran' && $sisa < 0)
                                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">Over-Budget</span>
                             @endif
 
@@ -1654,29 +1565,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         <p class="text-[11px] text-stone-500 bg-stone-50 px-2.5 py-1.5 rounded-lg border border-stone-100">{{ $budget->notes }}</p>
                     @endif
                 </div>
-
-                <!-- Tombol Aksi Cepat Approval untuk Approver jika masih Pending -->
-                @if ($canApprove && $budget->status === 'pending')
-                    <div @click.stop class="pt-2.5 border-t border-amber-200/80 flex items-center justify-between gap-2">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Persetujuan:</span>
-                        <div class="flex items-center gap-1.5">
-                            <button
-                                type="button"
-                                wire:click.stop="updateBudgetStatus({{ $budget->id }}, 'rejected')"
-                                class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-[11px] font-bold text-red-700 transition cursor-pointer"
-                            >
-                                Tolak
-                            </button>
-                            <button
-                                type="button"
-                                wire:click.stop="updateBudgetStatus({{ $budget->id }}, 'approved')"
-                                class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-[11px] font-bold text-white shadow-2xs transition cursor-pointer"
-                            >
-                                &#10003; Setujui
-                            </button>
-                        </div>
-                    </div>
-                @endif
 
                 <div class="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
                     <span class="text-[11px] text-stone-400 font-mono">
@@ -1797,11 +1685,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 <span>Pembelian Langsung</span>
                             </button>
                         </div>
-                        @if (! $editingId && $type === 'anggaran' && ! $canApprove)
-                            <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5 mt-2">
-                                Pengajuan Anggaran baru akan berstatus <strong>Menunggu Approval</strong> sampai disetujui Lead/Admin.
-                            </p>
-                        @endif
                     </div>
 
                     <!-- Baris 1: Keperluan & Peminta -->
@@ -2098,14 +1981,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 @else
                                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">Pembelian Langsung</span>
                                 @endif
-
-                                @if ($selectedBudget->status === 'pending')
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">Menunggu Approval</span>
-                                @elseif ($selectedBudget->status === 'rejected')
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">Ditolak</span>
-                                @else
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Disetujui</span>
-                                @endif
                             </div>
                             <h3 class="text-base font-extrabold text-stone-900 tracking-tight truncate">{{ $selectedBudget->title }}</h3>
 
@@ -2148,42 +2023,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
                 <!-- Body Modal -->
                 <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
-                    <!-- Banner Persetujuan di Modal Detail untuk Approver -->
-                    @if ($canApprove && $isBudgetType)
-                        <div class="p-3.5 rounded-2xl {{ $selectedBudget->status === 'pending' ? 'bg-amber-50/90 border-amber-200' : ($selectedBudget->status === 'rejected' ? 'bg-red-50/70 border-red-200' : 'bg-emerald-50/60 border-emerald-200') }} border flex flex-wrap items-center justify-between gap-2.5">
-                            <div class="text-xs">
-                                <span class="font-bold text-stone-800 block">Kontrol Persetujuan Anggaran</span>
-                                <span class="text-[11px] text-stone-500">
-                                    Status saat ini:
-                                    <strong class="{{ $selectedBudget->status === 'pending' ? 'text-amber-800' : ($selectedBudget->status === 'rejected' ? 'text-red-700' : 'text-emerald-700') }}">
-                                        {{ $selectedBudget->status === 'pending' ? 'Menunggu Approval' : ($selectedBudget->status === 'rejected' ? 'Ditolak' : 'Disetujui') }}
-                                    </strong>
-                                </span>
-                            </div>
-
-                            <div class="flex items-center gap-1.5">
-                                @if ($selectedBudget->status !== 'rejected')
-                                    <button
-                                        type="button"
-                                        wire:click="updateBudgetStatus({{ $selectedBudget->id }}, 'rejected')"
-                                        class="h-8 px-3 rounded-xl bg-white hover:bg-red-50 border border-red-200 text-xs font-bold text-red-700 transition cursor-pointer"
-                                    >
-                                        Tolak
-                                    </button>
-                                @endif
-                                @if ($selectedBudget->status !== 'approved')
-                                    <button
-                                        type="button"
-                                        wire:click="updateBudgetStatus({{ $selectedBudget->id }}, 'approved')"
-                                        class="h-8 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs transition cursor-pointer"
-                                    >
-                                        &#10003; Setujui Anggaran
-                                    </button>
-                                @endif
-                            </div>
-                        </div>
-                    @endif
-
                     <!-- Ringkasan Nominal -->
                     @if ($isBudgetType)
                         <div class="p-4 rounded-2xl {{ $currentRemaining < 0 ? 'bg-red-50/50 border-red-200/80' : 'bg-stone-50/90 border-stone-200/80' }} border space-y-3">
