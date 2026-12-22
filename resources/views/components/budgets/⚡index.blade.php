@@ -4,15 +4,20 @@ use App\Models\Budget;
 use App\Models\Karyawan;
 use App\Models\WorkOrder;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Component
 {
+    use WithFileUploads;
     use WithPagination;
 
     public string $activeTab = 'all';
@@ -20,6 +25,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public string $periodFilter = 'all'; // all | this_month | last_month | this_year | custom
     public string $customMonth = '';     // format YYYY-MM
     public bool $onlyOverBudget = false;
+    public ?int $filterPemintaId = null;
+    public ?int $filterWorkOrderId = null;
 
     // Form Modal (Create & Edit)
     public ?int $editingId = null;
@@ -34,6 +41,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     // Rincian Item pada Form Modal
     public array $items = [];
+    public array $itemReceipts = []; // TemporaryUploadedFile keyed by index
 
     // Modal Detail
     public bool $showDetailModal = false;
@@ -41,6 +49,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public string $newItemName = '';
     public $newItemAmount = '';
     public string $newItemNote = '';
+    public $newItemReceipt = null;
     public int $detailItemResetKey = 0;
 
     // Inline Edit Item di Modal Detail
@@ -48,6 +57,9 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public string $editItemName = '';
     public $editItemAmount = '';
     public string $editItemNote = '';
+    public ?string $editItemExistingReceipt = null;
+    public bool $removeEditItemReceipt = false;
+    public $editItemReceipt = null;
     public int $editItemResetKey = 0;
 
     // Modal Konfirmasi Hapus Catatan Utama
@@ -75,6 +87,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'item_name' => '',
             'amount' => '',
             'note' => '',
+            'receipt_path' => null,
+            'remove_receipt' => false,
         ];
     }
 
@@ -90,7 +104,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return true;
         }
 
-        // 2. Peminta yang terkait dengan karyawan milik user (jika kolom karyawan_id tersedia)
+        // 2. Peminta yang terkait dengan karyawan milik user
         if (isset($user->karyawan_id) && (int) $budget->peminta_id === (int) $user->karyawan_id) {
             return true;
         }
@@ -132,6 +146,38 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         };
     }
 
+    protected function buildFilteredBudgetQuery(bool $applyTabAndOverBudget = true): Builder
+    {
+        $dateRange = $this->resolveDateRange();
+
+        return Budget::query()
+            ->when($applyTabAndOverBudget && $this->activeTab !== 'all', fn (Builder $q) => $q->where('type', $this->activeTab))
+            ->when($dateRange, fn (Builder $q) => $q->whereBetween('created_at', $dateRange))
+            ->when($this->filterPemintaId, fn (Builder $q) => $q->where('peminta_id', $this->filterPemintaId))
+            ->when($this->filterWorkOrderId, fn (Builder $q) => $q->where('work_order_id', $this->filterWorkOrderId))
+            ->when($applyTabAndOverBudget && $this->onlyOverBudget, function (Builder $q) {
+                $q->where('type', 'anggaran')
+                    ->whereRaw('limit_amount < COALESCE((SELECT SUM(amount) FROM budget_items WHERE budget_items.budget_id = budgets.id), 0)');
+            })
+            ->when($this->search, function (Builder $q) {
+                $q->where(function (Builder $sub) {
+                    $sub->where('code', 'like', "%{$this->search}%")
+                        ->orWhere('title', 'like', "%{$this->search}%")
+                        ->orWhere('notes', 'like', "%{$this->search}%")
+                        ->orWhereHas('peminta', fn ($k) => $k->where('name', 'like', "%{$this->search}%")->orWhere('inisial', 'like', "%{$this->search}%"))
+                        ->orWhereHas('workOrder', fn ($w) => $w->where('product_name', 'like', "%{$this->search}%")->orWhere('ticket_code', 'like', "%{$this->search}%"))
+                        ->orWhereHas('items', fn ($i) => $i->where('item_name', 'like', "%{$this->search}%")->orWhere('note', 'like', "%{$this->search}%"));
+                });
+            });
+    }
+
+    protected function deleteReceiptFile(?string $path): void
+    {
+        if ($path && Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+
     public function setTab(string $tab): void
     {
         $this->activeTab = $tab;
@@ -158,6 +204,36 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         }
     }
 
+    public function updatedFilterPemintaId($value): void
+    {
+        $this->filterPemintaId = $value ? (int) $value : null;
+        $this->resetPage();
+    }
+
+    public function updatedFilterWorkOrderId($value): void
+    {
+        $this->filterWorkOrderId = $value ? (int) $value : null;
+        $this->resetPage();
+    }
+
+    public function filterByPeminta(?int $pemintaId): void
+    {
+        if (! $pemintaId) {
+            return;
+        }
+        $this->filterPemintaId = $this->filterPemintaId === $pemintaId ? null : $pemintaId;
+        $this->resetPage();
+    }
+
+    public function filterByWorkOrder(?int $workOrderId): void
+    {
+        if (! $workOrderId) {
+            return;
+        }
+        $this->filterWorkOrderId = $this->filterWorkOrderId === $workOrderId ? null : $workOrderId;
+        $this->resetPage();
+    }
+
     public function toggleOverBudget(): void
     {
         $this->onlyOverBudget = ! $this->onlyOverBudget;
@@ -173,7 +249,93 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $this->search = '';
         $this->periodFilter = 'all';
         $this->onlyOverBudget = false;
+        $this->filterPemintaId = null;
+        $this->filterWorkOrderId = null;
         $this->resetPage();
+    }
+
+    public function exportCsv(): StreamedResponse
+    {
+        $records = $this->buildFilteredBudgetQuery(true)
+            ->with(['peminta', 'workOrder', 'items'])
+            ->latest()
+            ->get();
+
+        $fileSuffix = match ($this->periodFilter) {
+            'this_month' => now('Asia/Jakarta')->format('Y-m'),
+            'last_month' => now('Asia/Jakarta')->subMonthNoOverflow()->format('Y-m'),
+            'this_year' => now('Asia/Jakarta')->format('Y'),
+            'custom' => $this->customMonth ?: 'custom',
+            default => 'semua-periode',
+        };
+
+        $filename = "rekap-anggaran-rnd-{$fileSuffix}-" . now('Asia/Jakarta')->format('Ymd-His') . '.csv';
+
+        return response()->streamDownload(function () use ($records) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM agar karakter & kolom terbaca sempurna di Excel
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                'Kode',
+                'Jenis',
+                'Tanggal Catat (WIB)',
+                'Keperluan',
+                'Inisial Peminta',
+                'Nama Peminta',
+                'Kode Tugas R&D',
+                'Nama Tugas R&D',
+                'Batas Anggaran (Rp)',
+                'Total Terpakai (Rp)',
+                'Sisa / Selisih (Rp)',
+                'Status Pagu',
+                'Catatan Umum',
+                'Nama Item',
+                'Nominal Item (Rp)',
+                'Catatan Item',
+                'Lampiran Nota',
+            ], ';');
+
+            foreach ($records as $budget) {
+                $isAnggaran = $budget->type === 'anggaran';
+                $jenisLabel = $isAnggaran ? 'Anggaran' : 'Pembelian Langsung';
+                $limit = $isAnggaran ? (int) $budget->limit_amount : 0;
+                $totalUsed = (int) $budget->items->sum('amount');
+                $sisa = $isAnggaran ? ($limit - $totalUsed) : 0;
+                $statusPagu = ! $isAnggaran
+                    ? 'Langsung'
+                    : ($sisa < 0 ? 'Over-Budget' : 'Aman');
+
+                $createdAt = $budget->created_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? '';
+                $items = $budget->items->isNotEmpty() ? $budget->items : collect([null]);
+
+                foreach ($items as $idx => $item) {
+                    fputcsv($handle, [
+                        $budget->code,
+                        $jenisLabel,
+                        $createdAt,
+                        $budget->title,
+                        $budget->peminta?->inisial ?? '',
+                        $budget->peminta?->name ?? '',
+                        $budget->workOrder?->ticket_code ?? '',
+                        $budget->workOrder?->product_name ?? '',
+                        $idx === 0 ? $limit : '',
+                        $idx === 0 ? $totalUsed : '',
+                        $idx === 0 ? $sisa : '',
+                        $idx === 0 ? $statusPagu : '',
+                        $idx === 0 ? ($budget->notes ?? '') : '',
+                        $item?->item_name ?? '',
+                        $item ? (int) $item->amount : 0,
+                        $item?->note ?? '',
+                        $item?->receipt_path ? asset('storage/' . $item->receipt_path) : '',
+                    ], ';');
+                }
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     public function updatedType(string $value): void
@@ -187,7 +349,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public function openCreateModal(string $defaultType = 'anggaran'): void
     {
         $this->resetValidation();
-        $this->reset(['editingId', 'title', 'peminta_id', 'work_order_id', 'notes']);
+        $this->reset(['editingId', 'title', 'peminta_id', 'work_order_id', 'notes', 'itemReceipts']);
         $this->type = $defaultType;
         $this->limit_amount = '';
         $this->items = [$this->makeEmptyItem()];
@@ -204,6 +366,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         }
 
         $this->resetValidation();
+        $this->reset(['itemReceipts']);
         $this->showDetailModal = false;
 
         $this->editingId = $budget->id;
@@ -220,6 +383,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'item_name' => $item->item_name,
             'amount' => (int) $item->amount,
             'note' => (string) ($item->note ?? ''),
+            'receipt_path' => $item->receipt_path,
+            'remove_receipt' => false,
         ])->values()->all();
 
         $this->items = ! empty($mappedItems) ? $mappedItems : [$this->makeEmptyItem()];
@@ -236,9 +401,19 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public function removeItemRow(int $index): void
     {
         if (count($this->items) > 1) {
-            unset($this->items[$index]);
+            unset($this->items[$index], $this->itemReceipts[$index]);
             $this->items = array_values($this->items);
+            $this->itemReceipts = array_values($this->itemReceipts);
         }
+    }
+
+    public function markFormItemReceiptRemoved(int $index): void
+    {
+        if (isset($this->items[$index])) {
+            $this->items[$index]['remove_receipt'] = true;
+            $this->items[$index]['receipt_path'] = null;
+        }
+        unset($this->itemReceipts[$index]);
     }
 
     public function save(): void
@@ -268,12 +443,15 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'items.*.item_name' => 'required|string|max:200',
             'items.*.amount' => 'required|numeric|min:1',
             'items.*.note' => 'nullable|string|max:200',
+            'itemReceipts.*' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ], [
             'title.required' => 'Keperluan wajib diisi.',
             'peminta_id.required' => 'Peminta wajib dipilih.',
             'limit_amount.min' => 'Batas anggaran minimal Rp 1.000.',
             'items.*.item_name.required' => 'Nama item wajib diisi.',
             'items.*.amount.min' => 'Nominal item minimal Rp 1.',
+            'itemReceipts.*.mimes' => 'Bukti nota harus berupa gambar (JPG, PNG, WEBP) atau PDF.',
+            'itemReceipts.*.max' => 'Ukuran file nota maksimal 5 MB.',
         ]);
 
         if ($this->editingId) {
@@ -297,34 +475,59 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 $keptIds = [];
                 $totalSpent = 0;
 
-                foreach ($this->items as $row) {
+                foreach ($this->items as $idx => $row) {
                     $cleanAmount = (int) $row['amount'];
                     $totalSpent += $cleanAmount;
                     $rowId = ! empty($row['id']) ? (int) $row['id'] : null;
+                    $uploadedFile = $this->itemReceipts[$idx] ?? null;
 
                     if ($rowId) {
                         $itemModel = $existingBudget->items()->where('id', $rowId)->first();
                         if ($itemModel) {
+                            $receiptPath = $itemModel->receipt_path;
+
+                            if (! empty($row['remove_receipt']) && $receiptPath) {
+                                $this->deleteReceiptFile($receiptPath);
+                                $receiptPath = null;
+                            }
+
+                            if ($uploadedFile) {
+                                $this->deleteReceiptFile($receiptPath);
+                                $receiptPath = $uploadedFile->store('budget-receipts/' . date('Y/m'), 'public');
+                            }
+
                             $itemModel->update([
                                 'item_name' => $row['item_name'],
                                 'amount' => $cleanAmount,
                                 'note' => $row['note'] ?: null,
+                                'receipt_path' => $receiptPath,
                             ]);
                             $keptIds[] = $itemModel->id;
                             continue;
                         }
                     }
 
+                    $receiptPath = $uploadedFile
+                        ? $uploadedFile->store('budget-receipts/' . date('Y/m'), 'public')
+                        : null;
+
                     $created = $existingBudget->items()->create([
                         'item_name' => $row['item_name'],
                         'amount' => $cleanAmount,
                         'note' => $row['note'] ?: null,
+                        'receipt_path' => $receiptPath,
                         'spent_at' => now(),
                     ]);
                     $keptIds[] = $created->id;
                 }
 
-                $existingBudget->items()->whereNotIn('id', $keptIds)->delete();
+                // Hapus file nota dari item yang dibuang saat edit
+                $removedItems = $existingBudget->items()->whereNotIn('id', $keptIds)->get();
+                foreach ($removedItems as $removed) {
+                    $this->deleteReceiptFile($removed->receipt_path);
+                    $removed->delete();
+                }
+
                 $existingBudget->load(['peminta', 'workOrder']);
 
                 if ($existingBudget->workOrder) {
@@ -342,7 +545,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 return $existingBudget->code;
             });
 
-            $this->reset(['editingId']);
+            $this->reset(['editingId', 'itemReceipts']);
             $this->dispatch('budget-form-saved');
             $this->dispatch('notify', message: "{$code} berhasil diperbarui.");
             return;
@@ -372,15 +575,21 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             $totalSpent = 0;
             $itemSummaries = [];
 
-            foreach ($this->items as $row) {
+            foreach ($this->items as $idx => $row) {
                 $cleanAmount = (int) $row['amount'];
                 $totalSpent += $cleanAmount;
                 $itemSummaries[] = "{$row['item_name']} (Rp " . number_format($cleanAmount, 0, ',', '.') . ")";
+
+                $uploadedFile = $this->itemReceipts[$idx] ?? null;
+                $receiptPath = $uploadedFile
+                    ? $uploadedFile->store('budget-receipts/' . date('Y/m'), 'public')
+                    : null;
 
                 $budget->items()->create([
                     'item_name' => $row['item_name'],
                     'amount' => $cleanAmount,
                     'note' => $row['note'] ?: null,
+                    'receipt_path' => $receiptPath,
                     'spent_at' => now(),
                 ]);
             }
@@ -400,6 +609,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return $generatedCode;
         });
 
+        $this->reset(['itemReceipts']);
         $this->dispatch('budget-form-saved');
         $this->dispatch('notify', message: "{$code} berhasil disimpan.");
     }
@@ -407,7 +617,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public function openDetail(int $id): void
     {
         $this->resetValidation();
-        $this->reset(['newItemName', 'newItemAmount', 'newItemNote', 'editingItemId', 'editItemName', 'editItemAmount', 'editItemNote']);
+        $this->reset([
+            'newItemName', 'newItemAmount', 'newItemNote', 'newItemReceipt',
+            'editingItemId', 'editItemName', 'editItemAmount', 'editItemNote',
+            'editItemExistingReceipt', 'removeEditItemReceipt', 'editItemReceipt',
+        ]);
         $this->detailItemResetKey++;
         $this->selectedBudget = Budget::with(['peminta', 'workOrder', 'items'])->findOrFail($id);
         $this->showDetailModal = true;
@@ -431,15 +645,23 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'newItemName' => 'required|string|max:200',
             'newItemAmount' => 'required|numeric|min:1',
             'newItemNote' => 'nullable|string|max:200',
+            'newItemReceipt' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ], [
             'newItemName.required' => 'Nama item wajib diisi.',
             'newItemAmount.min' => 'Nominal item minimal Rp 1.',
+            'newItemReceipt.mimes' => 'Bukti nota harus berupa gambar (JPG, PNG, WEBP) atau PDF.',
+            'newItemReceipt.max' => 'Ukuran file nota maksimal 5 MB.',
         ]);
+
+        $receiptPath = $this->newItemReceipt
+            ? $this->newItemReceipt->store('budget-receipts/' . date('Y/m'), 'public')
+            : null;
 
         $this->selectedBudget->items()->create([
             'item_name' => $this->newItemName,
             'amount' => $cleanAmount,
             'note' => $this->newItemNote ?: null,
+            'receipt_path' => $receiptPath,
             'spent_at' => now(),
         ]);
 
@@ -452,7 +674,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             ]);
         }
 
-        $this->reset(['newItemName', 'newItemAmount', 'newItemNote']);
+        $this->reset(['newItemName', 'newItemAmount', 'newItemNote', 'newItemReceipt']);
         $this->detailItemResetKey++;
         $this->selectedBudget->load('items');
         $this->dispatch('notify', message: 'Item berhasil ditambahkan.');
@@ -469,18 +691,24 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return;
         }
 
-        $this->resetValidation(['editItemName', 'editItemAmount', 'editItemNote']);
+        $this->resetValidation(['editItemName', 'editItemAmount', 'editItemNote', 'editItemReceipt']);
         $this->editingItemId = $item->id;
         $this->editItemName = $item->item_name;
         $this->editItemAmount = (int) $item->amount;
         $this->editItemNote = (string) ($item->note ?? '');
+        $this->editItemExistingReceipt = $item->receipt_path;
+        $this->removeEditItemReceipt = false;
+        $this->editItemReceipt = null;
         $this->editItemResetKey++;
     }
 
     public function cancelEditItem(): void
     {
-        $this->resetValidation(['editItemName', 'editItemAmount', 'editItemNote']);
-        $this->reset(['editingItemId', 'editItemName', 'editItemAmount', 'editItemNote']);
+        $this->resetValidation(['editItemName', 'editItemAmount', 'editItemNote', 'editItemReceipt']);
+        $this->reset([
+            'editingItemId', 'editItemName', 'editItemAmount', 'editItemNote',
+            'editItemExistingReceipt', 'removeEditItemReceipt', 'editItemReceipt',
+        ]);
     }
 
     public function updateExpenseItem(): void
@@ -501,9 +729,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'editItemName' => 'required|string|max:200',
             'editItemAmount' => 'required|numeric|min:1',
             'editItemNote' => 'nullable|string|max:200',
+            'editItemReceipt' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ], [
             'editItemName.required' => 'Nama item wajib diisi.',
             'editItemAmount.min' => 'Nominal item minimal Rp 1.',
+            'editItemReceipt.mimes' => 'Bukti nota harus berupa gambar (JPG, PNG, WEBP) atau PDF.',
+            'editItemReceipt.max' => 'Ukuran file nota maksimal 5 MB.',
         ]);
 
         $item = $this->selectedBudget->items()->where('id', $this->editingItemId)->first();
@@ -514,11 +745,23 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $oldName = $item->item_name;
         $oldAmount = (int) $item->amount;
+        $receiptPath = $item->receipt_path;
+
+        if ($this->removeEditItemReceipt && $receiptPath) {
+            $this->deleteReceiptFile($receiptPath);
+            $receiptPath = null;
+        }
+
+        if ($this->editItemReceipt) {
+            $this->deleteReceiptFile($receiptPath);
+            $receiptPath = $this->editItemReceipt->store('budget-receipts/' . date('Y/m'), 'public');
+        }
 
         $item->update([
             'item_name' => $this->editItemName,
             'amount' => $cleanAmount,
             'note' => $this->editItemNote ?: null,
+            'receipt_path' => $receiptPath,
         ]);
 
         if ($this->selectedBudget->workOrder) {
@@ -560,6 +803,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $itemName = $item->item_name;
         $itemAmount = (int) $item->amount;
 
+        $this->deleteReceiptFile($item->receipt_path);
         $item->delete();
 
         if ($this->editingItemId === $itemId) {
@@ -617,6 +861,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $title = $budget->title;
         $jenisLabel = $budget->type === 'anggaran' ? 'Anggaran' : 'Pembelian Langsung';
         $totalDeleted = (int) $budget->items->sum('amount');
+        $receiptPaths = $budget->items->pluck('receipt_path')->filter()->all();
 
         DB::transaction(function () use ($budget, $code, $title, $jenisLabel, $totalDeleted) {
             if ($budget->workOrder) {
@@ -631,6 +876,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             $budget->delete();
         });
 
+        foreach ($receiptPaths as $path) {
+            $this->deleteReceiptFile($path);
+        }
+
         $this->reset(['showDeleteModal', 'deletingId', 'deletingCode', 'deletingTitle']);
         $this->resetPage();
         $this->dispatch('notify', message: "{$code} dihapus.");
@@ -640,44 +889,39 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     {
         $dateRange = $this->resolveDateRange();
 
-        $budgets = Budget::with(['peminta', 'workOrder', 'items'])
-            ->when($this->activeTab !== 'all', fn ($q) => $q->where('type', $this->activeTab))
-            ->when($dateRange, fn ($q) => $q->whereBetween('created_at', $dateRange))
-            ->when($this->onlyOverBudget, function ($q) {
-                $q->where('type', 'anggaran')
-                    ->whereRaw('limit_amount < COALESCE((SELECT SUM(amount) FROM budget_items WHERE budget_items.budget_id = budgets.id), 0)');
-            })
-            ->when($this->search, function ($q) {
-                $q->where(function ($sub) {
-                    $sub->where('code', 'like', "%{$this->search}%")
-                        ->orWhere('title', 'like', "%{$this->search}%")
-                        ->orWhere('notes', 'like', "%{$this->search}%")
-                        ->orWhereHas('peminta', fn ($k) => $k->where('name', 'like', "%{$this->search}%")->orWhere('inisial', 'like', "%{$this->search}%"))
-                        ->orWhereHas('workOrder', fn ($w) => $w->where('product_name', 'like', "%{$this->search}%")->orWhere('ticket_code', 'like', "%{$this->search}%"));
-                });
-            })
+        $budgets = $this->buildFilteredBudgetQuery(true)
+            ->with(['peminta', 'workOrder', 'items'])
             ->latest()
             ->paginate(9);
 
-        // Ringkasan Dana mengikuti filter periode aktif
-        $totalLimit = (int) Budget::where('type', 'anggaran')
-            ->when($dateRange, fn ($q) => $q->whereBetween('created_at', $dateRange))
+        // Ringkasan Dana mengikuti filter periode, peminta, & Work Order aktif
+        $summaryBase = fn () => Budget::query()
+            ->when($dateRange, fn (Builder $q) => $q->whereBetween('budgets.created_at', $dateRange))
+            ->when($this->filterPemintaId, fn (Builder $q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
+            ->when($this->filterWorkOrderId, fn (Builder $q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId));
+
+        $totalLimit = (int) $summaryBase()
+            ->where('type', 'anggaran')
             ->sum('limit_amount');
 
         $totalUsedAnggaran = (int) DB::table('budget_items')
             ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
             ->where('budgets.type', 'anggaran')
             ->when($dateRange, fn ($q) => $q->whereBetween('budgets.created_at', $dateRange))
+            ->when($this->filterPemintaId, fn ($q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
+            ->when($this->filterWorkOrderId, fn ($q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId))
             ->sum('budget_items.amount');
 
         $totalDirectPurchase = (int) DB::table('budget_items')
             ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
             ->where('budgets.type', 'pembelian_langsung')
             ->when($dateRange, fn ($q) => $q->whereBetween('budgets.created_at', $dateRange))
+            ->when($this->filterPemintaId, fn ($q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
+            ->when($this->filterWorkOrderId, fn ($q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId))
             ->sum('budget_items.amount');
 
-        $overBudgetCount = Budget::where('type', 'anggaran')
-            ->when($dateRange, fn ($q) => $q->whereBetween('created_at', $dateRange))
+        $overBudgetCount = $summaryBase()
+            ->where('type', 'anggaran')
             ->whereRaw('limit_amount < COALESCE((SELECT SUM(amount) FROM budget_items WHERE budget_items.budget_id = budgets.id), 0)')
             ->count();
 
@@ -815,34 +1059,63 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         </div>
     </div>
 
-    <!-- Filter & Pencarian -->
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 animate-card delay-150">
-        <div class="flex flex-wrap items-center gap-2">
-            <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 overflow-x-auto max-w-full">
-                <button type="button" wire:click="setTab('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'all' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Semua</button>
-                <button type="button" wire:click="setTab('anggaran')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'anggaran' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Anggaran</button>
-                <button type="button" wire:click="setTab('pembelian_langsung')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'pembelian_langsung' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Pembelian Langsung</button>
+    <!-- Baris Filter & Pencarian -->
+    <div class="space-y-2.5 animate-card delay-150">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <!-- Kiri: Tab Jenis + Over-Budget -->
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex p-0.5 rounded-xl bg-stone-200/70 border border-stone-200 overflow-x-auto max-w-full">
+                    <button type="button" wire:click="setTab('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'all' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Semua</button>
+                    <button type="button" wire:click="setTab('anggaran')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'anggaran' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Anggaran</button>
+                    <button type="button" wire:click="setTab('pembelian_langsung')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap {{ $activeTab === 'pembelian_langsung' ? 'bg-white text-[#172620] shadow-2xs' : 'text-stone-600 hover:text-stone-900' }}">Pembelian Langsung</button>
+                </div>
+
+                <!-- Filter Over-Budget -->
+                <button
+                    type="button"
+                    wire:click="toggleOverBudget"
+                    class="h-8.5 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer {{ $onlyOverBudget ? 'bg-red-600 border-red-600 text-white shadow-2xs' : 'bg-white border-stone-200 text-stone-600 hover:border-red-300 hover:text-red-700' }}"
+                >
+                    <span class="w-1.5 h-1.5 rounded-full {{ $onlyOverBudget ? 'bg-white' : 'bg-red-500' }}"></span>
+                    <span>Over-Budget</span>
+                    @if ($overBudgetCount > 0)
+                        <span class="px-1.5 py-0.2 rounded-md font-mono text-[10px] {{ $onlyOverBudget ? 'bg-white/20 text-white' : 'bg-red-50 text-red-700' }}">{{ $overBudgetCount }}</span>
+                    @endif
+                </button>
             </div>
 
-            <!-- Filter Over-Budget -->
-            <button
-                type="button"
-                wire:click="toggleOverBudget"
-                class="h-8.5 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer {{ $onlyOverBudget ? 'bg-red-600 border-red-600 text-white shadow-2xs' : 'bg-white border-stone-200 text-stone-600 hover:border-red-300 hover:text-red-700' }}"
-            >
-                <span class="w-1.5 h-1.5 rounded-full {{ $onlyOverBudget ? 'bg-white' : 'bg-red-500' }}"></span>
-                <span>Over-Budget</span>
-                @if ($overBudgetCount > 0)
-                    <span class="px-1.5 py-0.2 rounded-md font-mono text-[10px] {{ $onlyOverBudget ? 'bg-white/20 text-white' : 'bg-red-50 text-red-700' }}">{{ $overBudgetCount }}</span>
-                @endif
-            </button>
+            <!-- Kanan: Pencarian & Export CSV -->
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                <div class="relative flex-1 sm:w-64">
+                    <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                    </svg>
+                    <input wire:model.live.debounce.300ms="search" type="text" placeholder="Cari keperluan, item, peminta..." class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none transition-colors">
+                </div>
+
+                <button
+                    type="button"
+                    wire:click="exportCsv"
+                    wire:loading.attr="disabled"
+                    wire:target="exportCsv"
+                    class="h-9 px-3.5 rounded-xl bg-white hover:bg-emerald-50 border border-stone-200 hover:border-emerald-300 text-xs font-bold text-stone-700 hover:text-emerald-800 inline-flex items-center gap-1.5 transition active:scale-95 cursor-pointer shrink-0 disabled:opacity-60"
+                    title="Unduh rekap Excel/CSV sesuai filter aktif"
+                >
+                    <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                    </svg>
+                    <span wire:loading.remove wire:target="exportCsv">Export CSV</span>
+                    <span wire:loading wire:target="exportCsv">Menyiapkan...</span>
+                </button>
+            </div>
         </div>
 
-        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+<!-- Baris Filter Lanjutan: Periode, Peminta, Tugas R&D -->
+        <div class="flex flex-wrap items-center gap-2">
             <!-- Filter Periode -->
             <select
                 wire:model.live="periodFilter"
-                class="h-9 px-3 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-stone-700 focus:border-[#172620] outline-none transition-colors cursor-pointer"
+                class="h-8.5 px-3 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-stone-700 focus:border-[#172620] outline-none transition-colors cursor-pointer"
             >
                 <option value="all">Semua Periode</option>
                 <option value="this_month">Bulan Ini</option>
@@ -855,17 +1128,255 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 <input
                     wire:model.live="customMonth"
                     type="month"
-                    class="h-9 px-2.5 rounded-xl border border-stone-200 bg-white font-mono text-xs font-semibold text-stone-700 focus:border-[#172620] outline-none transition-colors"
+                    class="h-8.5 px-2.5 rounded-xl border border-stone-200 bg-white font-mono text-xs font-semibold text-stone-700 focus:border-[#172620] outline-none transition-colors"
                 >
             @endif
 
-            <!-- Pencarian -->
-            <div class="relative w-full sm:w-64">
-                <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-                </svg>
-                <input wire:model.live.debounce.300ms="search" type="text" placeholder="Cari keperluan, peminta, atau tugas..." class="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none transition-colors">
+            <!-- Filter Peminta (Searchable Dropdown - Teleport ke Body) -->
+            <div
+                x-data="{
+                    open: false,
+                    search: '',
+                    top: 0,
+                    left: 0,
+                    selectedId: @entangle('filterPemintaId').live,
+                    options: @js($karyawanOptions),
+                    get selectedItem() {
+                        return this.options.find(o => Number(o.id) === Number(this.selectedId)) || null;
+                    },
+                    get filtered() {
+                        const q = this.search.trim().toLowerCase();
+                        if (!q) return this.options;
+                        return this.options.filter(o => o.name.toLowerCase().includes(q) || o.inisial.toLowerCase().includes(q));
+                    },
+                    toggle() {
+                        this.open = !this.open;
+                        if (this.open) {
+                            this.updatePos();
+                            this.$nextTick(() => this.$refs.filterPemintaInput?.focus());
+                        }
+                    },
+                    updatePos() {
+                        const rect = this.$refs.triggerBtn.getBoundingClientRect();
+                        const dropdownWidth = 256; // w-64
+                        this.top = rect.bottom + 6;
+                        this.left = Math.min(rect.left, window.innerWidth - dropdownWidth - 12);
+                    },
+                    choose(id) {
+                        this.selectedId = id;
+                        this.search = '';
+                        this.open = false;
+                    }
+                }"
+                @scroll.window="if (open) updatePos()"
+                @resize.window="if (open) updatePos()"
+            >
+                <button
+                    x-ref="triggerBtn"
+                    type="button"
+                    @click="toggle()"
+                    class="h-8.5 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-between gap-2 min-w-[165px] max-w-[230px] transition-colors cursor-pointer"
+                    :class="selectedItem ? 'border-[#172620] bg-[#172620]/5 text-[#172620]' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'"
+                >
+                    <template x-if="selectedItem">
+                        <span class="flex items-center gap-1.5 min-w-0">
+                            <span class="px-1 py-0.2 rounded bg-[#172620]/10 font-mono text-[10px] font-bold text-[#172620] shrink-0" x-text="selectedItem.inisial"></span>
+                            <span class="truncate" x-text="selectedItem.name"></span>
+                        </span>
+                    </template>
+                    <template x-if="!selectedItem">
+                        <span class="truncate">Semua Peminta</span>
+                    </template>
+                    <svg class="w-3.5 h-3.5 text-stone-400 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                    </svg>
+                </button>
+
+                <template x-teleport="body">
+                    <div
+                        x-show="open"
+                        @click.outside="open = false"
+                        x-transition.opacity.duration.150ms
+                        :style="`position: fixed; top: ${top}px; left: ${left}px;`"
+                        class="w-64 bg-white border border-stone-200 rounded-2xl shadow-2xl z-[9999] overflow-hidden"
+                    >
+                        <div class="p-2 border-b border-stone-100 bg-stone-50">
+                            <div class="relative">
+                                <svg class="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                                </svg>
+                                <input
+                                    x-ref="filterPemintaInput"
+                                    x-model="search"
+                                    type="text"
+                                    placeholder="Cari nama atau inisial..."
+                                    class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none"
+                                >
+                            </div>
+                        </div>
+                        <ul class="max-h-52 overflow-y-auto divide-y divide-stone-50 text-xs">
+                            <li>
+                                <button
+                                    type="button"
+                                    @click="choose(null)"
+                                    class="w-full px-3 py-2 text-left flex items-center justify-between hover:bg-stone-100/80 transition cursor-pointer"
+                                    :class="!selectedId ? 'bg-[#172620]/8 text-[#172620] font-bold' : 'text-stone-600'"
+                                >
+                                    <span>Semua Peminta</span>
+                                    <span x-show="!selectedId" class="font-bold">&#10003;</span>
+                                </button>
+                            </li>
+                            <template x-for="opt in filtered" :key="opt.id">
+                                <li>
+                                    <button
+                                        type="button"
+                                        @click="choose(opt.id)"
+                                        class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 hover:bg-stone-100/80 transition cursor-pointer"
+                                        :class="Number(selectedId) === Number(opt.id) ? 'bg-[#172620]/8 text-[#172620] font-bold' : 'text-stone-700'"
+                                    >
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <span class="px-1.5 py-0.5 rounded bg-stone-100 font-mono text-[10px] font-bold text-stone-700 shrink-0" x-text="opt.inisial"></span>
+                                            <span class="truncate" x-text="opt.name"></span>
+                                        </div>
+                                        <span x-show="Number(selectedId) === Number(opt.id)" class="font-bold shrink-0">&#10003;</span>
+                                    </button>
+                                </li>
+                            </template>
+                            <li x-show="filtered.length === 0" class="px-3 py-4 text-center text-stone-400">
+                                Karyawan tidak ditemukan
+                            </li>
+                        </ul>
+                    </div>
+                </template>
             </div>
+
+            <!-- Filter Pekerjaan R&D (Searchable Dropdown - Teleport ke Body) -->
+            <div
+                x-data="{
+                    open: false,
+                    search: '',
+                    top: 0,
+                    left: 0,
+                    selectedId: @entangle('filterWorkOrderId').live,
+                    options: @js($workOrderOptions),
+                    get selectedItem() {
+                        return this.options.find(o => Number(o.id) === Number(this.selectedId)) || null;
+                    },
+                    get filtered() {
+                        const q = this.search.trim().toLowerCase();
+                        if (!q) return this.options;
+                        return this.options.filter(o => o.code.toLowerCase().includes(q) || o.name.toLowerCase().includes(q));
+                    },
+                    toggle() {
+                        this.open = !this.open;
+                        if (this.open) {
+                            this.updatePos();
+                            this.$nextTick(() => this.$refs.filterWoInput?.focus());
+                        }
+                    },
+                    updatePos() {
+                        const rect = this.$refs.triggerBtn.getBoundingClientRect();
+                        const dropdownWidth = 288; // w-72
+                        this.top = rect.bottom + 6;
+                        this.left = Math.max(12, Math.min(rect.left, window.innerWidth - dropdownWidth - 12));
+                    },
+                    choose(id) {
+                        this.selectedId = id;
+                        this.search = '';
+                        this.open = false;
+                    }
+                }"
+                @scroll.window="if (open) updatePos()"
+                @resize.window="if (open) updatePos()"
+            >
+                <button
+                    x-ref="triggerBtn"
+                    type="button"
+                    @click="toggle()"
+                    class="h-8.5 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-between gap-2 min-w-[180px] max-w-[270px] transition-colors cursor-pointer"
+                    :class="selectedItem ? 'border-[#9A6F26] bg-amber-50/70 text-amber-950' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'"
+                >
+                    <template x-if="selectedItem">
+                        <span class="flex items-center gap-1.5 min-w-0">
+                            <span class="font-mono text-[10px] font-bold text-[#9A6F26] shrink-0" x-text="selectedItem.code"></span>
+                            <span class="truncate" x-text="selectedItem.name"></span>
+                        </span>
+                    </template>
+                    <template x-if="!selectedItem">
+                        <span class="truncate">Semua Tugas R&amp;D</span>
+                    </template>
+                    <svg class="w-3.5 h-3.5 text-stone-400 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                    </svg>
+                </button>
+
+                <template x-teleport="body">
+                    <div
+                        x-show="open"
+                        @click.outside="open = false"
+                        x-transition.opacity.duration.150ms
+                        :style="`position: fixed; top: ${top}px; left: ${left}px;`"
+                        class="w-72 bg-white border border-stone-200 rounded-2xl shadow-2xl z-[9999] overflow-hidden"
+                    >
+                        <div class="p-2 border-b border-stone-100 bg-stone-50">
+                            <div class="relative">
+                                <svg class="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                                </svg>
+                                <input
+                                    x-ref="filterWoInput"
+                                    x-model="search"
+                                    type="text"
+                                    placeholder="Cari kode tiket atau nama tugas..."
+                                    class="w-full h-8 pl-8 pr-2.5 rounded-lg border border-stone-200 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#172620] outline-none"
+                                >
+                            </div>
+                        </div>
+                        <ul class="max-h-52 overflow-y-auto divide-y divide-stone-50 text-xs">
+                            <li>
+                                <button
+                                    type="button"
+                                    @click="choose(null)"
+                                    class="w-full px-3 py-2 text-left flex items-center justify-between hover:bg-stone-100/80 transition cursor-pointer"
+                                    :class="!selectedId ? 'bg-amber-50/80 text-amber-950 font-bold' : 'text-stone-600'"
+                                >
+                                    <span>Semua Tugas R&amp;D</span>
+                                    <span x-show="!selectedId" class="font-bold">&#10003;</span>
+                                </button>
+                            </li>
+                            <template x-for="opt in filtered" :key="opt.id">
+                                <li>
+                                    <button
+                                        type="button"
+                                        @click="choose(opt.id)"
+                                        class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 hover:bg-stone-100/80 transition cursor-pointer"
+                                        :class="Number(selectedId) === Number(opt.id) ? 'bg-amber-50/80 text-amber-950 font-bold' : 'text-stone-700'"
+                                    >
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <span class="font-mono text-[10px] font-bold text-[#9A6F26] shrink-0" x-text="opt.code"></span>
+                                            <span class="truncate" x-text="opt.name"></span>
+                                        </div>
+                                        <span x-show="Number(selectedId) === Number(opt.id)" class="font-bold shrink-0">&#10003;</span>
+                                    </button>
+                                </li>
+                            </template>
+                            <li x-show="filtered.length === 0" class="px-3 py-4 text-center text-stone-400">
+                                Tugas tidak ditemukan
+                            </li>
+                        </ul>
+                    </div>
+                </template>
+            </div>
+
+            @if ($activeTab !== 'all' || $search !== '' || $periodFilter !== 'all' || $onlyOverBudget || $filterPemintaId || $filterWorkOrderId)
+                <button
+                    type="button"
+                    wire:click="resetFilters"
+                    class="h-8.5 px-2.5 rounded-xl text-[11px] font-bold text-stone-500 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                >
+                    &times; Reset Filter
+                </button>
+            @endif
         </div>
     </div>
 
@@ -876,7 +1387,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         @animate-delete-budget.window="deletingId = Number($event.detail.id)"
         @notify.window="deletingId = null"
         wire:loading.class="opacity-50 pointer-events-none transition-opacity duration-200"
-        wire:target="search, activeTab, setTab, periodFilter, customMonth, onlyOverBudget, toggleOverBudget, resetFilters, gotoPage, previousPage, nextPage"
+        wire:target="search, activeTab, setTab, periodFilter, customMonth, onlyOverBudget, toggleOverBudget, filterPemintaId, filterWorkOrderId, filterByPeminta, filterByWorkOrder, resetFilters, gotoPage, previousPage, nextPage"
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-card delay-225"
     >
         @forelse ($budgets as $budget)
@@ -886,6 +1397,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 $sisa = $limit - $used;
                 $percent = $limit > 0 ? min(100, round(($used / $limit) * 100)) : 0;
                 $canManage = $this->canManageBudget($budget);
+                $receiptCount = $budget->items->whereNotNull('receipt_path')->count();
             @endphp
 
             <div
@@ -898,7 +1410,16 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             >
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-mono text-[11px] font-bold text-stone-500">{{ $budget->code }}</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-mono text-[11px] font-bold text-stone-500">{{ $budget->code }}</span>
+                            @if ($receiptCount > 0)
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-mono text-[10px] font-bold" title="{{ $receiptCount }} bukti nota terlampir">
+                                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" /></svg>
+                                    {{ $receiptCount }}
+                                </span>
+                            @endif
+                        </div>
+
                         <div class="flex items-center gap-1.5">
                             @if ($budget->type === 'anggaran' && $sisa < 0)
                                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">Over-Budget</span>
@@ -916,19 +1437,38 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         <p class="text-xs text-stone-500 flex items-center gap-1.5">
                             <span>Peminta:</span>
                             @if ($budget->peminta)
-                                <span class="px-1.5 py-0.5 rounded bg-stone-100 font-mono text-[10px] font-bold text-stone-700">{{ $budget->peminta->inisial }}</span>
-                                <strong class="text-stone-800">{{ $budget->peminta->name }}</strong>
+                                <button
+                                    type="button"
+                                    @click.stop
+                                    wire:click.stop="filterByPeminta({{ $budget->peminta->id }})"
+                                    class="inline-flex items-center gap-1.5 hover:underline cursor-pointer"
+                                    title="Filter catatan milik {{ $budget->peminta->name }}"
+                                >
+                                    <span class="px-1.5 py-0.5 rounded {{ $filterPemintaId === $budget->peminta->id ? 'bg-[#172620] text-white' : 'bg-stone-100 text-stone-700' }} font-mono text-[10px] font-bold">{{ $budget->peminta->inisial }}</span>
+                                    <strong class="text-stone-800">{{ $budget->peminta->name }}</strong>
+                                </button>
                             @else
                                 <span>—</span>
                             @endif
                         </p>
 
                         @if ($budget->workOrder)
-                            <a href="{{ route('work-orders.show', $budget->workOrder) }}" wire:navigate @click.stop class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#172620]/5 hover:bg-[#172620]/10 border border-[#172620]/10 text-xs transition group" title="{{ $budget->workOrder->ticket_code }} — {{ $budget->workOrder->product_name }}">
-                                <svg class="w-3.5 h-3.5 text-[#9A6F26] shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" /></svg>
-                                <span class="font-mono text-[10px] font-bold text-[#9A6F26] shrink-0">{{ $budget->workOrder->ticket_code }}</span>
-                                <span class="truncate font-semibold text-stone-800 group-hover:underline">{{ $budget->workOrder->product_name }}</span>
-                            </a>
+                            <div class="flex items-center gap-1.5">
+                                <a href="{{ route('work-orders.show', $budget->workOrder) }}" wire:navigate @click.stop class="flex-1 min-w-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#172620]/5 hover:bg-[#172620]/10 border border-[#172620]/10 text-xs transition group" title="{{ $budget->workOrder->ticket_code }} — {{ $budget->workOrder->product_name }}">
+                                    <svg class="w-3.5 h-3.5 text-[#9A6F26] shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" /></svg>
+                                    <span class="font-mono text-[10px] font-bold text-[#9A6F26] shrink-0">{{ $budget->workOrder->ticket_code }}</span>
+                                    <span class="truncate font-semibold text-stone-800 group-hover:underline">{{ $budget->workOrder->product_name }}</span>
+                                </a>
+                                <button
+                                    type="button"
+                                    @click.stop
+                                    wire:click.stop="filterByWorkOrder({{ $budget->workOrder->id }})"
+                                    class="h-7.5 px-2 rounded-lg border text-[10px] font-bold transition cursor-pointer shrink-0 {{ $filterWorkOrderId === $budget->workOrder->id ? 'bg-[#9A6F26] border-[#9A6F26] text-white' : 'bg-white border-stone-200 text-stone-500 hover:text-stone-800' }}"
+                                    title="Filter berdasarkan tugas ini"
+                                >
+                                    Filter
+                                </button>
+                            </div>
                         @endif
                     </div>
 
@@ -954,7 +1494,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     <ul class="space-y-1 text-xs">
                         @foreach ($budget->items->take(3) as $item)
                             <li class="flex items-center justify-between gap-2 text-stone-700">
-                                <span class="truncate">&bull; {{ $item->item_name }}</span>
+                                <span class="truncate flex items-center gap-1">
+                                    <span>&bull; {{ $item->item_name }}</span>
+                                    @if ($item->receipt_path)
+                                        <span class="text-emerald-600 text-[10px]" title="Ada bukti nota">&#128206;</span>
+                                    @endif
+                                </span>
                                 <span class="font-mono text-[11px] text-stone-500 shrink-0">Rp {{ number_format($item->amount, 0, ',', '.') }}</span>
                             </li>
                         @endforeach
@@ -1006,7 +1551,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         @empty
             <div class="col-span-full bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center space-y-2.5">
                 <p class="text-xs text-stone-500">Belum ada data yang sesuai dengan filter.</p>
-                @if ($activeTab !== 'all' || $search !== '' || $periodFilter !== 'all' || $onlyOverBudget)
+                @if ($activeTab !== 'all' || $search !== '' || $periodFilter !== 'all' || $onlyOverBudget || $filterPemintaId || $filterWorkOrderId)
                     <button type="button" wire:click="resetFilters" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 transition cursor-pointer">
                         Reset Semua Filter
                     </button>
@@ -1185,7 +1730,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         </div>
                     </div>
 
-                    <!-- Box Rincian Item -->
+                    <!-- Box Rincian Item + Upload Nota -->
                     <div
                         x-data="{
                             get totalRincian() {
@@ -1210,7 +1755,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         <div class="flex items-center justify-between gap-2">
                             <div>
                                 <label class="text-xs font-extrabold text-stone-900 block">Rincian Item</label>
-                                <span class="text-[11px] text-stone-500">Daftar pengeluaran atau kebutuhan dana</span>
+                                <span class="text-[11px] text-stone-500">Daftar pengeluaran beserta lampiran nota/struk (opsional)</span>
                             </div>
                             <button type="button" wire:click="addItemRow" class="h-8 px-3 rounded-xl bg-[#172620] hover:bg-[#22362E] active:scale-95 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer shrink-0">
                                 <span class="text-[#9EE2C4] font-extrabold">+</span>
@@ -1218,7 +1763,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             </button>
                         </div>
 
-                        <div class="space-y-2 max-h-44 overflow-y-auto pr-0.5">
+                        <div class="space-y-2.5 max-h-56 overflow-y-auto pr-0.5">
                             @foreach ($items as $index => $row)
                                 <div wire:key="item-row-{{ $row['_uid'] ?? $index }}" class="bg-white p-2.5 rounded-xl border border-stone-200/90 shadow-2xs space-y-2">
                                     <div class="flex items-center gap-2">
@@ -1233,6 +1778,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                         @endif
                                     </div>
                                     @error("items.{$index}.item_name") <p class="text-[10px] text-red-600 pl-7">{{ $message }}</p> @enderror
+
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-0 sm:pl-7">
                                         <div
                                             wire:ignore
@@ -1257,6 +1803,31 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                         </div>
                                     </div>
                                     @error("items.{$index}.amount") <p class="text-[10px] text-red-600 pl-7">{{ $message }}</p> @enderror
+
+                                    <!-- Upload / Preview Nota per Item -->
+                                    <div class="pl-0 sm:pl-7 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                        <div class="flex items-center gap-2 text-[11px]">
+                                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200/80 text-stone-700 font-semibold cursor-pointer transition">
+                                                <svg class="w-3.5 h-3.5 text-stone-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" /></svg>
+                                                <span>{{ ! empty($itemReceipts[$index]) || ! empty($row['receipt_path']) ? 'Ganti Nota' : 'Lampirkan Nota (JPG/PNG/PDF)' }}</span>
+                                                <input type="file" wire:model="itemReceipts.{{ $index }}" accept=".jpg,.jpeg,.png,.webp,.pdf" class="hidden">
+                                            </label>
+
+                                            <span wire:loading wire:target="itemReceipts.{{ $index }}" class="text-[10px] text-amber-700 font-semibold">Mengunggah...</span>
+
+                                            @if (! empty($itemReceipts[$index]))
+                                                <span class="text-emerald-700 font-semibold truncate max-w-[180px]">
+                                                    &#10003; {{ $itemReceipts[$index]->getClientOriginalName() }}
+                                                </span>
+                                            @elseif (! empty($row['receipt_path']))
+                                                <a href="{{ asset('storage/' . $row['receipt_path']) }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">
+                                                    Lihat Nota Tersimpan
+                                                </a>
+                                                <button type="button" wire:click="markFormItemReceiptRemoved({{ $index }})" class="text-red-500 hover:text-red-700 font-bold cursor-pointer" title="Hapus lampiran">&times;</button>
+                                            @endif
+                                        </div>
+                                    </div>
+                                    @error("itemReceipts.{$index}") <p class="text-[10px] text-red-600 pl-7">{{ $message }}</p> @enderror
                                 </div>
                             @endforeach
                         </div>
@@ -1284,7 +1855,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 <!-- Footer Modal -->
                 <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
                     <button type="button" @click="closeForm()" class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 active:scale-95 text-xs font-bold text-stone-700 transition cursor-pointer">Batal</button>
-                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="h-10 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60">
+                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save, itemReceipts" class="h-10 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60">
                         <span wire:loading.remove wire:target="save">{{ $editingId ? 'Simpan Perubahan' : 'Simpan Catatan' }}</span>
                         <span wire:loading wire:target="save">Menyimpan...</span>
                     </button>
@@ -1427,7 +1998,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         </div>
                     @endif
 
-                    <!-- Daftar Item (dengan Inline Edit & Hapus per Item) -->
+                    <!-- Daftar Item (dengan Inline Edit, Hapus, & Lihat Nota) -->
                     <div class="space-y-2">
                         <div class="flex items-center justify-between px-0.5">
                             <span class="text-xs font-extrabold text-stone-800">Rincian Item</span>
@@ -1490,8 +2061,27 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                             </div>
                                         </div>
 
+                                        <!-- Lampiran Nota saat Edit Item -->
+                                        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-stone-100 border border-stone-300 text-stone-700 font-semibold cursor-pointer transition">
+                                                <svg class="w-3.5 h-3.5 text-stone-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" /></svg>
+                                                <span>{{ $editItemReceipt || ($editItemExistingReceipt && ! $removeEditItemReceipt) ? 'Ganti Nota' : 'Lampirkan Nota' }}</span>
+                                                <input type="file" wire:model="editItemReceipt" accept=".jpg,.jpeg,.png,.webp,.pdf" class="hidden">
+                                            </label>
+
+                                            <span wire:loading wire:target="editItemReceipt" class="text-[10px] text-amber-700 font-semibold">Mengunggah...</span>
+
+                                            @if ($editItemReceipt)
+                                                <span class="text-emerald-700 font-semibold truncate max-w-[180px]">&#10003; {{ $editItemReceipt->getClientOriginalName() }}</span>
+                                            @elseif ($editItemExistingReceipt && ! $removeEditItemReceipt)
+                                                <a href="{{ asset('storage/' . $editItemExistingReceipt) }}" target="_blank" class="text-emerald-700 hover:underline font-semibold">Lihat Nota</a>
+                                                <button type="button" wire:click="$set('removeEditItemReceipt', true)" class="text-red-600 hover:underline font-semibold cursor-pointer">Hapus Nota</button>
+                                            @endif
+                                        </div>
+
                                         @error('editItemName') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
                                         @error('editItemAmount') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
+                                        @error('editItemReceipt') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
 
                                         <div class="flex items-center justify-end gap-1.5">
                                             <button
@@ -1502,7 +2092,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                             <button
                                                 type="submit"
                                                 wire:loading.attr="disabled"
-                                                wire:target="updateExpenseItem"
+                                                wire:target="updateExpenseItem, editItemReceipt"
                                                 class="h-7 px-3 rounded-lg bg-[#172620] hover:bg-[#21362D] text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
                                             >Simpan</button>
                                         </div>
@@ -1510,8 +2100,21 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 @else
                                     <!-- Baris Item Normal -->
                                     <div wire:key="detail-item-{{ $item->id }}" class="px-4 py-3 flex items-center justify-between gap-3 text-xs bg-white hover:bg-stone-50/60 transition group">
-                                        <div class="min-w-0 space-y-0.5">
-                                            <p class="font-bold text-stone-900 truncate">{{ $item->item_name }}</p>
+                                        <div class="min-w-0 space-y-1">
+                                            <div class="flex items-center gap-2">
+                                                <p class="font-bold text-stone-900 truncate">{{ $item->item_name }}</p>
+                                                @if ($item->receipt_path)
+                                                    <a
+                                                        href="{{ asset('storage/' . $item->receipt_path) }}"
+                                                        target="_blank"
+                                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold text-emerald-800 shrink-0 transition"
+                                                        title="Buka lampiran nota/struk"
+                                                    >
+                                                        <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" /></svg>
+                                                        <span>Nota</span>
+                                                    </a>
+                                                @endif
+                                            </div>
                                             <p class="text-[11px] text-stone-400 font-mono">
                                                 {{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
                                                 @if ($item->note)
@@ -1559,7 +2162,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     </div>
 
                     @if ($canManageSelected)
-                        <!-- Form Tambah Item + Indikator Over-Budget Real-Time -->
+                        <!-- Form Tambah Item + Upload Nota + Indikator Over-Budget Real-Time -->
                         <form
                             wire:key="detail-add-form-{{ $selectedBudget->id }}-{{ $detailItemResetKey }}"
                             wire:submit="addExpenseItem"
@@ -1621,10 +2224,28 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                         class="w-full h-9 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
                                     >
                                 </div>
+
+                                <div class="sm:col-span-2 flex flex-wrap items-center gap-2 text-[11px]">
+                                    <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300/90 text-stone-700 font-semibold cursor-pointer transition">
+                                        <svg class="w-3.5 h-3.5 text-stone-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" /></svg>
+                                        <span>{{ $newItemReceipt ? 'Ganti Nota' : 'Lampirkan Nota / Struk (JPG/PNG/PDF, opsional)' }}</span>
+                                        <input type="file" wire:model="newItemReceipt" accept=".jpg,.jpeg,.png,.webp,.pdf" class="hidden">
+                                    </label>
+
+                                    <span wire:loading wire:target="newItemReceipt" class="text-[10px] text-amber-700 font-semibold">Mengunggah file...</span>
+
+                                    @if ($newItemReceipt)
+                                        <span class="text-emerald-700 font-semibold truncate max-w-[200px]">
+                                            &#10003; {{ $newItemReceipt->getClientOriginalName() }}
+                                        </span>
+                                        <button type="button" wire:click="$set('newItemReceipt', null)" class="text-red-500 hover:text-red-700 font-bold cursor-pointer">&times;</button>
+                                    @endif
+                                </div>
                             </div>
 
                             @error('newItemName') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
                             @error('newItemAmount') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
+                            @error('newItemReceipt') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
 
                             <!-- Banner Peringatan Over-Budget -->
                             <div
@@ -1647,7 +2268,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 <button
                                     type="submit"
                                     wire:loading.attr="disabled"
-                                    wire:target="addExpenseItem"
+                                    wire:target="addExpenseItem, newItemReceipt"
                                     class="h-9 px-4 rounded-xl text-white text-xs font-bold active:scale-95 shadow-2xs transition cursor-pointer disabled:opacity-60"
                                     :class="isOverBudget ? 'bg-red-600 hover:bg-red-700' : 'bg-[#172620] hover:bg-[#21362D]'"
                                     x-text="isOverBudget ? 'Tetap Tambah (Over-Budget)' : '+ Tambah Item'"
