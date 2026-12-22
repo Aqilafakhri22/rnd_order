@@ -137,7 +137,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         $relatedBudgets = class_exists(Budget::class)
             ? Budget::with(['peminta', 'items'])
                 ->where('work_order_id', $this->workOrder->id)
-                ->latest()
+                ->latest('updated_at')
                 ->get()
             : collect();
 
@@ -375,7 +375,11 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                     @if ($relatedBudgets->isNotEmpty())
                         <div class="space-y-2.5">
                             @foreach ($relatedBudgets as $b)
-                                <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2 text-xs card-hover">
+                                @php
+                                    $isEdited = $b->updated_at && $b->created_at && $b->updated_at->gt($b->created_at);
+                                    $displayTime = ($b->updated_at ?? $b->created_at)?->timezone('Asia/Jakarta')->format('d M Y, H:i');
+                                @endphp
+                                <div wire:key="related-budget-{{ $b->id }}" class="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2 text-xs card-hover">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">
                                             <span class="font-mono text-[10px] font-bold text-[#9A6F26] block">{{ $b->code }}</span>
@@ -383,7 +387,10 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                                             <p class="text-[11px] text-stone-500 mt-0.5">
                                                 Peminta: <strong class="text-stone-700">{{ $b->peminta?->name ?? '—' }}</strong>
                                                 &middot;
-                                                <span class="font-mono">{{ $b->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
+                                                <span class="font-mono">{{ $displayTime }} WIB</span>
+                                                @if ($isEdited)
+                                                    <span class="text-[10px] text-amber-700 font-semibold">(diedit)</span>
+                                                @endif
                                             </p>
                                         </div>
                                         <span class="font-mono font-extrabold text-stone-900 shrink-0">
@@ -394,11 +401,14 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                                     @if ($b->items->isNotEmpty())
                                         <div class="pt-2 border-t border-stone-200/70 space-y-1">
                                             @foreach ($b->items as $item)
-                                                <div class="flex items-center justify-between gap-2 text-[11px] text-stone-600">
+                                                @php
+                                                    $itemTime = ($item->updated_at ?? $item->created_at)?->timezone('Asia/Jakarta')->format('d M Y, H:i');
+                                                @endphp
+                                                <div wire:key="related-budget-item-{{ $item->id }}" class="flex items-center justify-between gap-2 text-[11px] text-stone-600">
                                                     <div class="min-w-0">
                                                         <span class="truncate block">&bull; {{ $item->item_name }}</span>
                                                         <span class="font-mono text-[10px] text-stone-400">
-                                                            Dipakai: {{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
+                                                            Dipakai: {{ $itemTime }} WIB
                                                         </span>
                                                     </div>
                                                     <span class="font-mono font-semibold text-stone-700 shrink-0">

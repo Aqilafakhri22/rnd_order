@@ -68,6 +68,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public string $deletingCode = '';
     public string $deletingTitle = '';
 
+    // Modal Konfirmasi Hapus Item Dana
+    public bool $showDeleteItemModal = false;
+    public ?int $deletingItemId = null;
+    public string $deletingItemName = '';
+
     public function mount(): void
     {
         if (empty($this->customMonth)) {
@@ -99,17 +104,14 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return false;
         }
 
-        // 1. Pembuat catatan berhak mengelola catatannya sendiri
         if ((int) $budget->user_id === (int) $user->id) {
             return true;
         }
 
-        // 2. Peminta yang terkait dengan karyawan milik user
         if (isset($user->karyawan_id) && (int) $budget->peminta_id === (int) $user->karyawan_id) {
             return true;
         }
 
-        // 3. Role Admin / Lead R&D
         $role = strtolower((string) ($user->role ?? ''));
         if (in_array($role, ['admin', 'superadmin', 'lead', 'manager', 'kadiv'], true)) {
             return true;
@@ -273,7 +275,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         return response()->streamDownload(function () use ($records) {
             $handle = fopen('php://output', 'w');
-            // UTF-8 BOM agar karakter & kolom terbaca sempurna di Excel
             fwrite($handle, "\xEF\xBB\xBF");
 
             fputcsv($handle, [
@@ -374,14 +375,14 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $this->title = $budget->title;
         $this->peminta_id = $budget->peminta_id;
         $this->work_order_id = $budget->work_order_id;
-        $this->limit_amount = $budget->type === 'anggaran' ? (int) $budget->limit_amount : '';
+        $this->limit_amount = $budget->type === 'anggaran' ? (string) ((int) $budget->limit_amount) : '';
         $this->notes = (string) ($budget->notes ?? '');
 
         $mappedItems = $budget->items->map(fn ($item) => [
             '_uid' => 'item-' . $item->id,
             'id' => $item->id,
             'item_name' => $item->item_name,
-            'amount' => (int) $item->amount,
+            'amount' => (string) ((int) $item->amount),
             'note' => (string) ($item->note ?? ''),
             'receipt_path' => $item->receipt_path,
             'remove_receipt' => false,
@@ -521,13 +522,13 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     $keptIds[] = $created->id;
                 }
 
-                // Hapus file nota dari item yang dibuang saat edit
                 $removedItems = $existingBudget->items()->whereNotIn('id', $keptIds)->get();
                 foreach ($removedItems as $removed) {
                     $this->deleteReceiptFile($removed->receipt_path);
                     $removed->delete();
                 }
 
+                $existingBudget->touch();
                 $existingBudget->load(['peminta', 'workOrder']);
 
                 if ($existingBudget->workOrder) {
@@ -665,6 +666,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'spent_at' => now(),
         ]);
 
+        $this->selectedBudget->touch();
+
         if ($this->selectedBudget->workOrder) {
             $formattedAmount = 'Rp ' . number_format($cleanAmount, 0, ',', '.');
             $this->selectedBudget->workOrder->logs()->create([
@@ -694,7 +697,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $this->resetValidation(['editItemName', 'editItemAmount', 'editItemNote', 'editItemReceipt']);
         $this->editingItemId = $item->id;
         $this->editItemName = $item->item_name;
-        $this->editItemAmount = (int) $item->amount;
+        $this->editItemAmount = (string) ((int) $item->amount);
         $this->editItemNote = (string) ($item->note ?? '');
         $this->editItemExistingReceipt = $item->receipt_path;
         $this->removeEditItemReceipt = false;
@@ -764,6 +767,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'receipt_path' => $receiptPath,
         ]);
 
+        $this->selectedBudget->touch();
+
         if ($this->selectedBudget->workOrder) {
             $oldFormatted = 'Rp ' . number_format($oldAmount, 0, ',', '.');
             $newFormatted = 'Rp ' . number_format($cleanAmount, 0, ',', '.');
@@ -805,6 +810,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $this->deleteReceiptFile($item->receipt_path);
         $item->delete();
+        $this->selectedBudget->touch();
 
         if ($this->editingItemId === $itemId) {
             $this->cancelEditItem();
@@ -821,6 +827,31 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $this->selectedBudget->load('items');
         $this->dispatch('notify', message: "Item \"{$itemName}\" dihapus.");
+    }
+
+    public function confirmDeleteItem(int $itemId): void
+    {
+        if (! $this->selectedBudget) {
+            return;
+        }
+
+        $item = $this->selectedBudget->items()->findOrFail($itemId);
+
+        $this->deletingItemId = $item->id;
+        $this->deletingItemName = $item->item_name;
+        $this->showDeleteItemModal = true;
+    }
+
+    public function executeDeleteItem(): void
+    {
+        if (! $this->deletingItemId) {
+            return;
+        }
+
+        $itemId = $this->deletingItemId;
+        $this->reset(['showDeleteItemModal', 'deletingItemId', 'deletingItemName']);
+
+        $this->deleteExpenseItem($itemId);
     }
 
     public function confirmDelete(int $id): void
@@ -894,7 +925,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             ->latest()
             ->paginate(9);
 
-        // Ringkasan Dana mengikuti filter periode, peminta, & Work Order aktif
         $summaryBase = fn () => Budget::query()
             ->when($dateRange, fn (Builder $q) => $q->whereBetween('budgets.created_at', $dateRange))
             ->when($this->filterPemintaId, fn (Builder $q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
@@ -1110,7 +1140,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             </div>
         </div>
 
-<!-- Baris Filter Lanjutan: Periode, Peminta, Tugas R&D -->
+        <!-- Baris Filter Lanjutan: Periode, Peminta, Tugas R&D -->
         <div class="flex flex-wrap items-center gap-2">
             <!-- Filter Periode -->
             <select
@@ -1132,7 +1162,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 >
             @endif
 
-            <!-- Filter Peminta (Searchable Dropdown - Teleport ke Body) -->
+            <!-- Filter Peminta -->
             <div
                 x-data="{
                     open: false,
@@ -1158,7 +1188,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     },
                     updatePos() {
                         const rect = this.$refs.triggerBtn.getBoundingClientRect();
-                        const dropdownWidth = 256; // w-64
+                        const dropdownWidth = 256;
                         this.top = rect.bottom + 6;
                         this.left = Math.min(rect.left, window.innerWidth - dropdownWidth - 12);
                     },
@@ -1250,7 +1280,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 </template>
             </div>
 
-            <!-- Filter Pekerjaan R&D (Searchable Dropdown - Teleport ke Body) -->
+            <!-- Filter Pekerjaan R&D -->
             <div
                 x-data="{
                     open: false,
@@ -1276,7 +1306,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     },
                     updatePos() {
                         const rect = this.$refs.triggerBtn.getBoundingClientRect();
-                        const dropdownWidth = 288; // w-72
+                        const dropdownWidth = 288;
                         this.top = rect.bottom + 6;
                         this.left = Math.max(12, Math.min(rect.left, window.innerWidth - dropdownWidth - 12));
                     },
@@ -1678,24 +1708,25 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             <label class="block text-xs font-bold text-stone-800 mb-1.5">Batas Anggaran {!! $type === 'anggaran' ? '<span class="text-red-500">*</span>' : '<span class="text-stone-400 font-normal">(hanya untuk Anggaran)</span>' !!}</label>
                             <div
                                 wire:key="limit-input-{{ $formResetKey }}-{{ $type }}"
-                                wire:ignore
                                 x-data="{
-                                    display: '',
-                                    init() {
-                                        const initial = String($wire.get('limit_amount') ?? '').replace(/\D/g, '');
-                                        this.display = initial ? Number(initial).toLocaleString('id-ID') : '';
-                                    },
-                                    onInput(e) {
-                                        const digits = e.target.value.replace(/\D/g, '');
-                                        this.display = digits ? Number(digits).toLocaleString('id-ID') : '';
-                                        e.target.value = this.display;
-                                        $wire.set('limit_amount', digits, false);
+                                    format(val) {
+                                        const digits = String(val ?? '').replace(/\D/g, '');
+                                        return digits ? Number(digits).toLocaleString('id-ID') : '';
                                     }
                                 }"
                                 class="relative"
                             >
                                 <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Rp</span>
-                                <input type="text" inputmode="numeric" autocomplete="off" x-model="display" @input="onInput($event)" @change="onInput($event)" placeholder="1.000.000" {{ $type === 'pembelian_langsung' ? 'disabled' : '' }} class="w-full h-10 pl-12 pr-3.5 rounded-xl border border-stone-300/90 bg-white font-mono text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors">
+                                <input
+                                    type="text"
+                                    inputmode="numeric"
+                                    autocomplete="off"
+                                    x-init="$el.value = format($wire.limit_amount)"
+                                    @input="$el.value = format($el.value); $wire.limit_amount = $el.value.replace(/\D/g, '')"
+                                    placeholder="1.000.000"
+                                    {{ $type === 'pembelian_langsung' ? 'disabled' : '' }}
+                                    class="w-full h-10 pl-12 pr-3.5 rounded-xl border border-stone-300/90 bg-white font-mono text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition-colors"
+                                >
                             </div>
                             @error('limit_amount') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
@@ -1781,22 +1812,22 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-0 sm:pl-7">
                                         <div
-                                            wire:ignore
                                             x-data="{
-                                                display: '',
-                                                init() {
-                                                    const initial = String($wire.get('items.{{ $index }}.amount') ?? '').replace(/\D/g, '');
-                                                    this.display = initial ? Number(initial).toLocaleString('id-ID') : '';
-                                                },
-                                                onInput(e) {
-                                                    const digits = e.target.value.replace(/\D/g, '');
-                                                    this.display = digits ? Number(digits).toLocaleString('id-ID') : '';
-                                                    e.target.value = this.display;
-                                                    $wire.set('items.{{ $index }}.amount', digits, false);
+                                                format(val) {
+                                                    const digits = String(val ?? '').replace(/\D/g, '');
+                                                    return digits ? Number(digits).toLocaleString('id-ID') : '';
                                                 }
                                             }"
                                         >
-                                            <input type="text" inputmode="numeric" autocomplete="off" x-model="display" @input="onInput($event)" @change="onInput($event)" placeholder="Nominal" class="w-full h-9 sm:h-8 px-2.5 rounded-lg border border-stone-200 bg-white font-mono placeholder:font-sans text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] transition-colors">
+                                            <input
+                                                type="text"
+                                                inputmode="numeric"
+                                                autocomplete="off"
+                                                x-init="$el.value = format($wire.get('items.{{ $index }}.amount'))"
+                                                @input="$el.value = format($el.value); $wire.set('items.{{ $index }}.amount', $el.value.replace(/\D/g, ''), false)"
+                                                placeholder="Nominal"
+                                                class="w-full h-9 sm:h-8 px-2.5 rounded-lg border border-stone-200 bg-white font-mono placeholder:font-sans text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] transition-colors"
+                                            >
                                         </div>
                                         <div>
                                             <input wire:model="items.{{ $index }}.note" type="text" placeholder="Catatan item (opsional)" class="w-full h-9 sm:h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-base sm:text-xs text-stone-700 placeholder:text-stone-400 outline-none focus:border-[#172620] transition-colors">
@@ -1885,7 +1916,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     setTimeout(() => { $wire.set('showDetailModal', false); }, 220);
                 }
             }"
-            @keydown.escape.window="closeDetail()"
+            @keydown.escape.window="if (! $wire.showDeleteItemModal) closeDetail()"
             @click.self="closeDetail()"
             style="z-index: 9999;"
             :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
@@ -2023,18 +2054,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                                 >
                                             </div>
                                             <div
-                                                wire:ignore
                                                 x-data="{
-                                                    display: '',
-                                                    init() {
-                                                        const initial = String($wire.get('editItemAmount') ?? '').replace(/\D/g, '');
-                                                        this.display = initial ? Number(initial).toLocaleString('id-ID') : '';
-                                                    },
-                                                    onInput(e) {
-                                                        const digits = e.target.value.replace(/\D/g, '');
-                                                        this.display = digits ? Number(digits).toLocaleString('id-ID') : '';
-                                                        e.target.value = this.display;
-                                                        $wire.set('editItemAmount', digits, false);
+                                                    format(val) {
+                                                        const digits = String(val ?? '').replace(/\D/g, '');
+                                                        return digits ? Number(digits).toLocaleString('id-ID') : '';
                                                     }
                                                 }"
                                                 class="relative"
@@ -2044,9 +2067,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                                     type="text"
                                                     inputmode="numeric"
                                                     autocomplete="off"
-                                                    x-model="display"
-                                                    @input="onInput($event)"
-                                                    @change="onInput($event)"
+                                                    x-init="$el.value = format($wire.editItemAmount)"
+                                                    @input="$el.value = format($el.value); $wire.editItemAmount = $el.value.replace(/\D/g, '')"
                                                     placeholder="Nominal"
                                                     class="w-full h-8 pl-7 pr-2.5 rounded-lg border border-stone-300 bg-white font-mono text-xs font-semibold text-stone-900 outline-none focus:border-[#172620]"
                                                 >
@@ -2142,8 +2164,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                                     @if ($canDeleteSingleItem)
                                                         <button
                                                             type="button"
-                                                            wire:click="deleteExpenseItem({{ $item->id }})"
-                                                            wire:confirm="Hapus item '{{ $item->item_name }}'?"
+                                                            wire:click="confirmDeleteItem({{ $item->id }})"
                                                             class="w-7 h-7 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition cursor-pointer"
                                                             title="Hapus Item"
                                                         >
@@ -2167,7 +2188,6 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                             wire:key="detail-add-form-{{ $selectedBudget->id }}-{{ $detailItemResetKey }}"
                             wire:submit="addExpenseItem"
                             x-data="{
-                                display: '',
                                 draftAmount: 0,
                                 used: {{ $currentUsed }},
                                 limit: {{ $budgetLimit }},
@@ -2175,12 +2195,15 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                 get projectedTotal() { return this.used + this.draftAmount; },
                                 get overBy() { return Math.max(0, this.projectedTotal - this.limit); },
                                 get isOverBudget() { return this.isAnggaran && this.limit > 0 && this.projectedTotal > this.limit; },
+                                format(val) {
+                                    const digits = String(val ?? '').replace(/\D/g, '');
+                                    return digits ? Number(digits).toLocaleString('id-ID') : '';
+                                },
                                 onNominalInput(e) {
                                     const digits = e.target.value.replace(/\D/g, '');
-                                    this.display = digits ? Number(digits).toLocaleString('id-ID') : '';
-                                    e.target.value = this.display;
+                                    e.target.value = digits ? Number(digits).toLocaleString('id-ID') : '';
                                     this.draftAmount = digits ? Number(digits) : 0;
-                                    $wire.set('newItemAmount', digits, false);
+                                    $wire.newItemAmount = digits;
                                 }
                             }"
                             class="p-4 rounded-2xl bg-stone-50/90 border border-stone-200/90 space-y-3"
@@ -2202,15 +2225,13 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                     >
                                 </div>
 
-                                <div wire:ignore class="relative">
+                                <div class="relative">
                                     <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Rp</span>
                                     <input
                                         type="text"
                                         inputmode="numeric"
                                         autocomplete="off"
-                                        x-model="display"
                                         @input="onNominalInput($event)"
-                                        @change="onNominalInput($event)"
                                         placeholder="Nominal"
                                         class="w-full h-9 pl-10 pr-3 rounded-xl border border-stone-300/90 bg-white font-mono placeholder:font-sans text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
                                     >
@@ -2316,6 +2337,66 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700 active:scale-95 transition cursor-pointer"
                     >
                         Tutup
+                    </button>
+                </div>
+            </div>
+        </div>
+        @endteleport
+    @endif
+
+    <!-- MODAL KONFIRMASI HAPUS ITEM -->
+    @if ($showDeleteItemModal)
+        @teleport('body')
+        <div
+            x-data="{
+                closing: false,
+                closeDeleteItem() {
+                    if (this.closing) return;
+                    this.closing = true;
+                    setTimeout(() => {
+                        $wire.set('showDeleteItemModal', false);
+                    }, 180);
+                }
+            }"
+            @keydown.escape.window="closeDeleteItem()"
+            @click.self="closeDeleteItem()"
+            style="z-index: 10000;"
+            :class="closing ? 'modal-backdrop-leave' : 'modal-backdrop-enter'"
+            class="fixed inset-0 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto"
+        >
+            <div
+                :class="closing ? 'modal-card-leave' : 'modal-card-enter'"
+                class="bg-white border border-stone-200 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden my-auto"
+            >
+                <div class="p-6 text-center space-y-2.5">
+                    <div class="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center mx-auto">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                        </svg>
+                    </div>
+
+                    <h3 class="text-base font-extrabold text-stone-900">Hapus Item Ini?</h3>
+                    <p class="text-xs text-stone-500 leading-relaxed">
+                        Item <span class="font-bold text-stone-800">"{{ $deletingItemName }}"</span> akan dihapus permanen beserta lampiran notanya.
+                    </p>
+                </div>
+
+                <div class="px-6 py-3.5 bg-stone-50 border-t border-stone-100 flex items-center justify-end gap-2">
+                    <button
+                        type="button"
+                        @click="closeDeleteItem()"
+                        class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 active:scale-95 text-xs font-semibold text-stone-700 transition cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="executeDeleteItem"
+                        wire:loading.attr="disabled"
+                        class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-60"
+                    >
+                        <span wire:loading.remove wire:target="executeDeleteItem">Ya, Hapus</span>
+                        <span wire:loading wire:target="executeDeleteItem">Menghapus...</span>
                     </button>
                 </div>
             </div>

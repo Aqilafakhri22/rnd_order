@@ -259,7 +259,7 @@
                         </a>
                     </div>
 
-                    <!-- ADMINISTRASI (Hanya tampil untuk Administrator) -->
+                    <!-- ADMINISTRASI -->
                     @if ($isAdmin)
                         <div class="space-y-1">
                             <p x-show="!sidebarCollapsed" class="px-3 text-[10px] font-mono font-bold uppercase tracking-widest text-stone-400 mb-1.5 whitespace-nowrap overflow-hidden">Administrasi</p>
@@ -626,7 +626,7 @@
 
     @livewireScripts
 
-    <!-- iOS Liquid Glass Toast (Bisa Ditahan & Digeser Kenyal) -->
+    <!-- iOS Liquid Glass Toast (Selalu Tampil di Atas Semua Modal) -->
     <div
         x-data="{
             show: false,
@@ -673,7 +673,6 @@
                 clearTimeout(this.timer);
                 this.startX = e.clientX - this.offsetX;
                 this.startY = e.clientY - this.offsetY;
-                // Efek membesar sedikit saat ditekan (haptic visual iOS)
                 this.scaleX = 1.03;
                 this.scaleY = 1.03;
                 e.currentTarget.setPointerCapture(e.pointerId);
@@ -683,16 +682,13 @@
                 const rawX = e.clientX - this.startX;
                 const rawY = e.clientY - this.startY;
 
-                // Efek rubber-band (elastis seperti cairan kaca)
                 this.offsetX = rawX;
                 this.offsetY = rawY < 0 ? rawY * 0.35 : rawY * 0.75;
 
-                // Efek melar (jelly stretch) searah tarikan
                 const stretch = Math.min(Math.abs(rawX) / 600, 0.12);
                 this.scaleX = 1.03 + stretch;
                 this.scaleY = 1.03 - (stretch * 0.55);
 
-                // Geser kilau cahaya di kaca mengikuti arah jari/kursor
                 const rect = e.currentTarget.getBoundingClientRect();
                 this.glareX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
                 this.glareY = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
@@ -704,13 +700,11 @@
                     e.currentTarget.releasePointerCapture(e.pointerId);
                 }
 
-                // Jika ditarik jauh ke samping (> 95px) atau ke bawah (> 60px), lempar keluar & tutup
                 if (Math.abs(this.offsetX) > 95 || this.offsetY > 60) {
                     this.offsetX = this.offsetX !== 0 ? Math.sign(this.offsetX) * 320 : 0;
                     this.offsetY = this.offsetY > 60 ? 140 : this.offsetY;
                     this.dismiss();
                 } else {
-                    // Memantul kenyal kembali ke posisi semula
                     this.resetPhysics();
                     this.startTimer();
                 }
@@ -730,6 +724,7 @@
         x-transition:leave="transition ease-in duration-150"
         x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0"
+        style="z-index: 99999;"
         class="liquid-glass-wrapper"
     >
         <div
