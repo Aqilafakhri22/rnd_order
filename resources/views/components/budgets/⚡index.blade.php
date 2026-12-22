@@ -46,6 +46,32 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public string $deletingCode = '';
     public string $deletingTitle = '';
 
+    protected function canManageBudget(Budget $budget): bool
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        // 1. Pembuat catatan berhak mengelola catatannya sendiri
+        if ((int) $budget->user_id === (int) $user->id) {
+            return true;
+        }
+
+        // 2. Peminta yang terkait dengan karyawan milik user (jika kolom karyawan_id tersedia)
+        if (isset($user->karyawan_id) && (int) $budget->peminta_id === (int) $user->karyawan_id) {
+            return true;
+        }
+
+        // 3. Role Admin / Lead R&D
+        $role = strtolower((string) ($user->role ?? ''));
+        if (in_array($role, ['admin', 'superadmin', 'lead', 'manager', 'kadiv'], true)) {
+            return true;
+        }
+
+        return false;
+    }
+
     public function setTab(string $tab): void
     {
         $this->activeTab = $tab;
@@ -92,6 +118,10 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     public function save(): void
     {
+        if (! Auth::check()) {
+            abort(403);
+        }
+
         $cleanLimit = $this->type === 'anggaran'
             ? (int) preg_replace('/[^0-9]/', '', (string) $this->limit_amount)
             : 0;
@@ -123,7 +153,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         $code = DB::transaction(function () use ($cleanLimit) {
             $prefix = $this->type === 'anggaran' ? 'ANG-' . date('Y') . '-' : 'BL-' . date('Y') . '-';
-            $lastCode = Budget::where('code', 'like', "{$prefix}%")->orderByDesc('code')->value('code');
+            $lastCode = Budget::where('code', 'like', "{$prefix}%")->orderByDesc('id')->lockForUpdate()->value('code');
             $nextNum = $lastCode ? ((int) substr($lastCode, strlen($prefix))) + 1 : 1;
 
             do {
@@ -192,6 +222,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return;
         }
 
+        if (! $this->canManageBudget($this->selectedBudget)) {
+            $this->dispatch('notify', message: 'Akses ditolak: Anda tidak berhak menambah item pada catatan ini.');
+            return;
+        }
+
         $cleanAmount = (int) preg_replace('/[^0-9]/', '', (string) $this->newItemAmount);
         $this->newItemAmount = $cleanAmount;
 
@@ -229,6 +264,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public function confirmDelete(int $id): void
     {
         $budget = Budget::findOrFail($id);
+
+        if (! $this->canManageBudget($budget)) {
+            $this->dispatch('notify', message: 'Akses ditolak: Anda tidak berhak menghapus catatan ini.');
+            return;
+        }
+
         $this->deletingId = $budget->id;
         $this->deletingCode = $budget->code;
         $this->deletingTitle = $budget->title;
@@ -242,7 +283,18 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return;
         }
 
-        $budget = Budget::findOrFail($this->deletingId);
+        $budget = Budget::find($this->deletingId);
+        if (! $budget) {
+            $this->reset(['showDeleteModal', 'deletingId', 'deletingCode', 'deletingTitle']);
+            return;
+        }
+
+        if (! $this->canManageBudget($budget)) {
+            $this->reset(['showDeleteModal', 'deletingId', 'deletingCode', 'deletingTitle']);
+            $this->dispatch('notify', message: 'Akses ditolak: Anda tidak berhak menghapus catatan ini.');
+            return;
+        }
+
         $code = $budget->code;
         $budget->delete();
 
@@ -421,6 +473,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                 $limit = (int) $budget->limit_amount;
                 $sisa = $limit - $used;
                 $percent = $limit > 0 ? min(100, round(($used / $limit) * 100)) : 0;
+                $canManage = $this->canManageBudget($budget);
             @endphp
 
             <div
@@ -509,18 +562,20 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                     </span>
 
                     <div class="flex items-center gap-2">
-                        <button
-                            type="button"
-                            @click.stop
-                            wire:click.stop="confirmDelete({{ $budget->id }})"
-                            class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
-                            title="Hapus Catatan"
-                        >
-                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                            </svg>
-                            <span>Hapus</span>
-                        </button>
+                        @if ($canManage)
+                            <button
+                                type="button"
+                                @click.stop
+                                wire:click.stop="confirmDelete({{ $budget->id }})"
+                                class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
+                                title="Hapus Catatan"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                </svg>
+                                <span>Hapus</span>
+                            </button>
+                        @endif
 
                         <button
                             type="button"
@@ -823,6 +878,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             $currentRemaining = $budgetLimit - $currentUsed;
             $isBudgetType = $selectedBudget->type === 'anggaran';
             $percent = ($isBudgetType && $budgetLimit > 0) ? min(100, round(($currentUsed / $budgetLimit) * 100)) : 0;
+            $canManageSelected = $this->canManageBudget($selectedBudget);
         @endphp
         @teleport('body')
         <div
@@ -965,110 +1021,120 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         </div>
                     </div>
 
-                    <!-- Form Tambah Item + Indikator Over-Budget Real-Time -->
-                    <form
-                        wire:key="detail-add-form-{{ $selectedBudget->id }}-{{ $detailItemResetKey }}"
-                        wire:submit="addExpenseItem"
-                        x-data="{
-                            draftAmount: 0,
-                            used: {{ $currentUsed }},
-                            limit: {{ $budgetLimit }},
-                            isAnggaran: {{ $isBudgetType ? 'true' : 'false' }},
-                            get projectedTotal() { return this.used + this.draftAmount; },
-                            get overBy() { return Math.max(0, this.projectedTotal - this.limit); },
-                            get isOverBudget() { return this.isAnggaran && this.limit > 0 && this.projectedTotal > this.limit; }
-                        }"
-                        class="p-4 rounded-2xl bg-stone-50/90 border border-stone-200/90 space-y-3"
-                    >
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-extrabold text-stone-900 flex items-center gap-1.5">
-                                <span class="w-5 h-5 rounded-md bg-[#172620] text-[#9EE2C4] flex items-center justify-center text-[11px] font-bold">+</span>
-                                <span>Tambah Item Baru</span>
-                            </span>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div class="sm:col-span-2">
-                                <input
-                                    wire:model="newItemName"
-                                    type="text"
-                                    placeholder="Nama item / buat apa (contoh: Beli kabel USB-C)"
-                                    class="w-full h-9 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
-                                >
-                            </div>
-
-                            <div wire:ignore class="relative">
-                                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Rp</span>
-                                <input
-                                    type="text"
-                                    inputmode="numeric"
-                                    autocomplete="off"
-                                    placeholder="Nominal"
-                                    @input="
-                                        let digits = $event.target.value.replace(/\D/g, '');
-                                        $event.target.value = digits ? Number(digits).toLocaleString('id-ID') : '';
-                                        draftAmount = digits ? Number(digits) : 0;
-                                        $wire.set('newItemAmount', digits, false);
-                                    "
-                                    class="w-full h-9 pl-10 pr-3 rounded-xl border border-stone-300/90 bg-white font-mono placeholder:font-sans text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
-                                >
-                            </div>
-
-                            <div>
-                                <input
-                                    wire:model="newItemNote"
-                                    type="text"
-                                    placeholder="Catatan (opsional)"
-                                    class="w-full h-9 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
-                                >
-                            </div>
-                        </div>
-
-                        @error('newItemName') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
-                        @error('newItemAmount') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
-
-                        <!-- Banner Peringatan Over-Budget -->
-                        <div
-                            x-show="isOverBudget"
-                            x-transition
-                            style="display: none;"
-                            class="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-[11px] flex items-start gap-2"
+                    @if ($canManageSelected)
+                        <!-- Form Tambah Item + Indikator Over-Budget Real-Time -->
+                        <form
+                            wire:key="detail-add-form-{{ $selectedBudget->id }}-{{ $detailItemResetKey }}"
+                            wire:submit="addExpenseItem"
+                            x-data="{
+                                draftAmount: 0,
+                                used: {{ $currentUsed }},
+                                limit: {{ $budgetLimit }},
+                                isAnggaran: {{ $isBudgetType ? 'true' : 'false' }},
+                                get projectedTotal() { return this.used + this.draftAmount; },
+                                get overBy() { return Math.max(0, this.projectedTotal - this.limit); },
+                                get isOverBudget() { return this.isAnggaran && this.limit > 0 && this.projectedTotal > this.limit; }
+                            }"
+                            class="p-4 rounded-2xl bg-stone-50/90 border border-stone-200/90 space-y-3"
                         >
-                            <span class="font-extrabold text-red-600 shrink-0">&#9888;</span>
-                            <div>
-                                <p class="font-bold">Melebihi Batas Anggaran (Over-Budget)!</p>
-                                <p class="mt-0.5">
-                                    Total pemakaian akan menjadi <strong class="font-mono" x-text="'Rp ' + projectedTotal.toLocaleString('id-ID')"></strong>
-                                    (defisit <strong class="font-mono text-red-700" x-text="'Rp ' + overBy.toLocaleString('id-ID')"></strong> dari pagu Rp {{ number_format($budgetLimit, 0, ',', '.') }}).
-                                </p>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-extrabold text-stone-900 flex items-center gap-1.5">
+                                    <span class="w-5 h-5 rounded-md bg-[#172620] text-[#9EE2C4] flex items-center justify-center text-[11px] font-bold">+</span>
+                                    <span>Tambah Item Baru</span>
+                                </span>
                             </div>
-                        </div>
 
-                        <div class="flex justify-end">
-                            <button
-                                type="submit"
-                                wire:loading.attr="disabled"
-                                wire:target="addExpenseItem"
-                                class="h-9 px-4 rounded-xl text-white text-xs font-bold active:scale-95 shadow-2xs transition cursor-pointer disabled:opacity-60"
-                                :class="isOverBudget ? 'bg-red-600 hover:bg-red-700' : 'bg-[#172620] hover:bg-[#21362D]'"
-                                x-text="isOverBudget ? 'Tetap Tambah (Over-Budget)' : '+ Tambah Item'"
-                            ></button>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div class="sm:col-span-2">
+                                    <input
+                                        wire:model="newItemName"
+                                        type="text"
+                                        placeholder="Nama item / buat apa (contoh: Beli kabel USB-C)"
+                                        class="w-full h-9 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                                    >
+                                </div>
+
+                                <div wire:ignore class="relative">
+                                    <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Rp</span>
+                                    <input
+                                        type="text"
+                                        inputmode="numeric"
+                                        autocomplete="off"
+                                        placeholder="Nominal"
+                                        @input="
+                                            let digits = $event.target.value.replace(/\D/g, '');
+                                            $event.target.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+                                            draftAmount = digits ? Number(digits) : 0;
+                                            $wire.set('newItemAmount', digits, false);
+                                        "
+                                        class="w-full h-9 pl-10 pr-3 rounded-xl border border-stone-300/90 bg-white font-mono placeholder:font-sans text-base sm:text-xs font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                                    >
+                                </div>
+
+                                <div>
+                                    <input
+                                        wire:model="newItemNote"
+                                        type="text"
+                                        placeholder="Catatan (opsional)"
+                                        class="w-full h-9 px-3 rounded-xl border border-stone-300/90 bg-white text-base sm:text-xs text-stone-900 placeholder:text-stone-400 outline-none focus:border-[#172620] focus:ring-3 focus:ring-[#172620]/10 transition"
+                                    >
+                                </div>
+                            </div>
+
+                            @error('newItemName') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
+                            @error('newItemAmount') <p class="text-[11px] text-red-600 font-medium">{{ $message }}</p> @enderror
+
+                            <!-- Banner Peringatan Over-Budget -->
+                            <div
+                                x-show="isOverBudget"
+                                x-transition
+                                style="display: none;"
+                                class="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-[11px] flex items-start gap-2"
+                            >
+                                <span class="font-extrabold text-red-600 shrink-0">&#9888;</span>
+                                <div>
+                                    <p class="font-bold">Melebihi Batas Anggaran (Over-Budget)!</p>
+                                    <p class="mt-0.5">
+                                        Total pemakaian akan menjadi <strong class="font-mono" x-text="'Rp ' + projectedTotal.toLocaleString('id-ID')"></strong>
+                                        (defisit <strong class="font-mono text-red-700" x-text="'Rp ' + overBy.toLocaleString('id-ID')"></strong> dari pagu Rp {{ number_format($budgetLimit, 0, ',', '.') }}).
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end">
+                                <button
+                                    type="submit"
+                                    wire:loading.attr="disabled"
+                                    wire:target="addExpenseItem"
+                                    class="h-9 px-4 rounded-xl text-white text-xs font-bold active:scale-95 shadow-2xs transition cursor-pointer disabled:opacity-60"
+                                    :class="isOverBudget ? 'bg-red-600 hover:bg-red-700' : 'bg-[#172620] hover:bg-[#21362D]'"
+                                    x-text="isOverBudget ? 'Tetap Tambah (Over-Budget)' : '+ Tambah Item'"
+                                ></button>
+                            </div>
+                        </form>
+                    @else
+                        <div class="px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200/80 text-[11px] text-stone-500">
+                            Mode baca saja — hanya pembuat catatan atau Admin yang dapat menambah item maupun menghapus catatan ini.
                         </div>
-                    </form>
+                    @endif
                 </div>
 
                 <!-- Footer Modal -->
                 <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between shrink-0">
-                    <button
-                        type="button"
-                        wire:click="confirmDelete({{ $selectedBudget->id }})"
-                        class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-red-50/80 hover:bg-red-100 border border-red-200/60 hover:border-red-200 text-xs font-bold text-red-600 active:scale-95 transition cursor-pointer"
-                    >
-                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                        </svg>
-                        <span>Hapus</span>
-                    </button>
+                    <div>
+                        @if ($canManageSelected)
+                            <button
+                                type="button"
+                                wire:click="confirmDelete({{ $selectedBudget->id }})"
+                                class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-red-50/80 hover:bg-red-100 border border-red-200/60 hover:border-red-200 text-xs font-bold text-red-600 active:scale-95 transition cursor-pointer"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                </svg>
+                                <span>Hapus</span>
+                            </button>
+                        @endif
+                    </div>
 
                     <button
                         type="button"
@@ -1119,7 +1185,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                         type="button"
                         @click="
                             closing = true;
-                            window.flipDelete('#grid-budgets', 'animate-delete-budget', {{ (int) $deletingId }}, () => $wire.executeDelete());
+                            if (typeof window.flipDelete === 'function') {
+                                window.flipDelete('#grid-budgets', 'animate-delete-budget', {{ (int) $deletingId }}, () => $wire.executeDelete());
+                            } else {
+                                $wire.executeDelete();
+                            }
                         "
                         class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
                     >Ya, Hapus</button>
