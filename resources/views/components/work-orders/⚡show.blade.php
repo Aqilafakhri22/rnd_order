@@ -141,8 +141,28 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                 ->get()
             : collect();
 
+        $totalPagu = (int) $relatedBudgets->where('type', 'anggaran')->sum('limit_amount');
+        $totalAnggaran = (int) $relatedBudgets->where('type', 'anggaran')->sum(fn ($b) => $b->totalUsed());
+        $totalLangsung = (int) $relatedBudgets->where('type', 'pembelian_langsung')->sum(fn ($b) => $b->totalUsed());
+        $totalBiayaRnd = $totalAnggaran + $totalLangsung;
+        $sisaPagu = $totalPagu - $totalAnggaran;
+        $serapanPersen = $totalPagu > 0 ? round(($totalAnggaran / $totalPagu) * 100, 1) : 0;
+
+        $rawQty = (int) ($this->workOrder->quantity ?? $this->workOrder->qty ?? 0);
+        $estimasiHppUnit = $rawQty > 0 ? (int) round($totalBiayaRnd / $rawQty) : null;
+
         return [
             'relatedBudgets' => $relatedBudgets,
+            'budgetSummary' => [
+                'totalPagu' => $totalPagu,
+                'totalAnggaran' => $totalAnggaran,
+                'totalLangsung' => $totalLangsung,
+                'totalBiayaRnd' => $totalBiayaRnd,
+                'sisaPagu' => $sisaPagu,
+                'serapanPersen' => $serapanPersen,
+                'rawQty' => $rawQty,
+                'estimasiHppUnit' => $estimasiHppUnit,
+            ],
         ];
     }
 };
@@ -360,9 +380,9 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                 @endif
             </div>
 
-            <!-- Info Anggaran & Belanja Terkait -->
+            <!-- Info Anggaran & Belanja Terkait + Ringkasan Total Biaya R&D -->
             @if (Route::has('budgets.index'))
-                <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-3 shadow-2xs animate-card delay-225">
+                <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-225">
                     <div class="flex items-center justify-between">
                         <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
                             Anggaran &amp; Belanja Terkait
@@ -373,17 +393,81 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                     </div>
 
                     @if ($relatedBudgets->isNotEmpty())
+                        <!-- Ringkasan Total Biaya R&D Produk -->
+                        <div class="rounded-xl bg-[#172620] text-white p-3.5 space-y-3 relative overflow-hidden">
+                            <div class="absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-[#C89B54]/20 blur-xl pointer-events-none"></div>
+                            <div class="relative z-10 flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="text-[10px] uppercase tracking-wider font-mono text-[#A8B5AF] block">Total Biaya R&amp;D Produk</span>
+                                    <p class="font-mono text-base sm:text-lg font-extrabold text-[#9EE2C4] mt-0.5">
+                                        Rp {{ number_format($budgetSummary['totalBiayaRnd'], 0, ',', '.') }}
+                                    </p>
+                                </div>
+                                @if ($budgetSummary['estimasiHppUnit'] !== null)
+                                    <span class="px-2 py-0.5 rounded-md bg-white/10 border border-white/10 font-mono text-[10px] font-bold text-[#E5C185] shrink-0">
+                                        ~Rp {{ number_format($budgetSummary['estimasiHppUnit'], 0, ',', '.') }}/pcs
+                                    </span>
+                                @endif
+                            </div>
+
+                            <div class="relative z-10 grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-[10px]">
+                                <div class="min-w-0">
+                                    <span class="text-[#A8B5AF] block">Pagu</span>
+                                    <span class="font-mono font-bold text-white truncate block">
+                                        Rp {{ number_format($budgetSummary['totalPagu'], 0, ',', '.') }}
+                                    </span>
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="text-[#A8B5AF] block">Anggaran</span>
+                                    <span class="font-mono font-bold text-[#9EE2C4] truncate block">
+                                        Rp {{ number_format($budgetSummary['totalAnggaran'], 0, ',', '.') }}
+                                    </span>
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="text-[#A8B5AF] block">Langsung</span>
+                                    <span class="font-mono font-bold text-[#E5C185] truncate block">
+                                        Rp {{ number_format($budgetSummary['totalLangsung'], 0, ',', '.') }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            @if ($budgetSummary['totalPagu'] > 0)
+                                <div class="relative z-10 space-y-1 pt-0.5">
+                                    <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                                        <div
+                                            class="h-full rounded-full {{ $budgetSummary['sisaPagu'] < 0 ? 'bg-red-400' : 'bg-[#9EE2C4]' }}"
+                                            style="width: {{ min(100, $budgetSummary['serapanPersen']) }}%;"
+                                        ></div>
+                                    </div>
+                                    <div class="flex items-center justify-between text-[10px] font-mono">
+                                        <span class="text-stone-300">Serapan {{ $budgetSummary['serapanPersen'] }}%</span>
+                                        <span class="{{ $budgetSummary['sisaPagu'] < 0 ? 'text-red-300 font-bold' : 'text-[#9EE2C4]' }}">
+                                            {{ $budgetSummary['sisaPagu'] < 0 ? 'Over: -Rp ' . number_format(abs($budgetSummary['sisaPagu']), 0, ',', '.') : 'Sisa: Rp ' . number_format($budgetSummary['sisaPagu'], 0, ',', '.') }}
+                                        </span>
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+
+                        <!-- Daftar Rincian Pengajuan & Belanja -->
                         <div class="space-y-2.5">
                             @foreach ($relatedBudgets as $b)
                                 @php
                                     $isEdited = $b->updated_at && $b->created_at && $b->updated_at->gt($b->created_at);
                                     $displayTime = ($b->updated_at ?? $b->created_at)?->timezone('Asia/Jakarta')->format('d M Y, H:i');
+                                    $spentVal = $b->totalUsed();
+                                    $isOverBudget = $b->type === 'anggaran' && (int) $b->limit_amount < $spentVal;
                                 @endphp
                                 <div wire:key="related-budget-{{ $b->id }}" class="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2 text-xs card-hover">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">
-                                            <span class="font-mono text-[10px] font-bold text-[#9A6F26] block">{{ $b->code }}</span>
-                                            <p class="font-bold text-stone-900 truncate">{{ $b->title }}</p>
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="font-mono text-[10px] font-bold text-[#9A6F26]">{{ $b->code }}</span>
+                                                <span class="px-1.5 py-0.2 rounded text-[9px] font-bold {{ $b->type === 'anggaran' ? 'bg-[#172620]/10 text-[#172620]' : 'bg-[#C89B54]/20 text-[#8A611C]' }}">
+                                                    {{ $b->type === 'anggaran' ? 'Anggaran' : 'Langsung' }}
+                                                </span>
+                                            </div>
+                                            <p class="font-bold text-stone-900 truncate mt-0.5">{{ $b->title }}</p>
                                             <p class="text-[11px] text-stone-500 mt-0.5">
                                                 Peminta: <strong class="text-stone-700">{{ $b->peminta?->name ?? '—' }}</strong>
                                                 &middot;
@@ -393,8 +477,8 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                                                 @endif
                                             </p>
                                         </div>
-                                        <span class="font-mono font-extrabold text-stone-900 shrink-0">
-                                            Rp {{ number_format($b->totalUsed(), 0, ',', '.') }}
+                                        <span class="font-mono font-extrabold shrink-0 {{ $isOverBudget ? 'text-red-600' : 'text-stone-900' }}">
+                                            Rp {{ number_format($spentVal, 0, ',', '.') }}
                                         </span>
                                     </div>
 
