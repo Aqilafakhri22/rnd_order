@@ -66,7 +66,6 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             return true;
         }
 
-        // Pelapor bisa mengedit tiket miliknya selama status masih "Menunggu" (open)
         return (int) $ticket->user_id === (int) Auth::id() && $ticket->status === 'open';
     }
 
@@ -80,7 +79,6 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             return true;
         }
 
-        // Pelapor bisa menghapus tiket miliknya selama status masih "Menunggu" (open)
         return (int) $ticket->user_id === (int) Auth::id() && $ticket->status === 'open';
     }
 
@@ -88,6 +86,17 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     {
         return DB::table('support_tickets')
             ->when(! $this->isAdmin, fn ($q) => $q->where('support_tickets.user_id', Auth::id()));
+    }
+
+    protected function currentOpenBadgeCount(): int
+    {
+        if (! Schema::hasTable('support_tickets')) {
+            return 0;
+        }
+
+        return $this->visibleTicketsQuery()
+            ->where('status', 'open')
+            ->count();
     }
 
     public function setStatus(string $status): void
@@ -269,7 +278,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             $this->category = 'hardware';
             $this->priority = 'normal';
 
-            $this->dispatch('support-tickets-updated');
+            $this->dispatch('support-tickets-updated', openCount: $this->currentOpenBadgeCount());
             $this->dispatch('support-form-saved');
             $this->dispatch('notify', message: "Tiket {$code} diperbarui.");
             return;
@@ -319,7 +328,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         $this->category = 'hardware';
         $this->priority = 'normal';
 
-        $this->dispatch('support-tickets-updated');
+        $this->dispatch('support-tickets-updated', openCount: $this->currentOpenBadgeCount());
         $this->dispatch('support-form-saved');
         $this->dispatch('notify', message: "Tiket {$ticketCode} dikirim.");
     }
@@ -420,7 +429,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             ]);
 
         $label = $this->statusLabel($newStatus);
-        $this->dispatch('support-tickets-updated');
+        $this->dispatch('support-tickets-updated', openCount: $this->currentOpenBadgeCount());
         $this->dispatch('notify', message: "Status diubah ke {$label}.");
     }
 
@@ -476,7 +485,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         DB::table('support_tickets')->where('id', $ticket->id)->delete();
 
         $this->reset(['showDeleteModal', 'deletingTicketId', 'deletingTicketCode', 'selectedTicketId']);
-        $this->dispatch('support-tickets-updated');
+        $this->dispatch('support-tickets-updated', openCount: $this->currentOpenBadgeCount());
         $this->dispatch('notify', message: "Tiket {$code} dihapus.");
     }
 

@@ -49,13 +49,17 @@
             $authUser = auth()->user();
             $isAdmin = ($authUser?->role ?? null) === 'admin'
                 || ($authUser && method_exists($authUser, 'isAdmin') && $authUser->isAdmin());
-            $openSupportCount = \Illuminate\Support\Facades\Cache::remember('open_support_count', 30, function () {
-                return \Illuminate\Support\Facades\Schema::hasTable('support_tickets')
-                    ? \Illuminate\Support\Facades\DB::table('support_tickets')->where('status', 'open')->count()
-                    : 0;
-            });
+
+            $openSupportCount = ($authUser && \Illuminate\Support\Facades\Schema::hasTable('support_tickets'))
+                ? \Illuminate\Support\Facades\DB::table('support_tickets')
+                    ->where('status', 'open')
+                    ->when(! $isAdmin, fn ($q) => $q->where('user_id', $authUser->id))
+                    ->count()
+                : 0;
         @endphp
         <aside
+            x-data="{ supportBadgeCount: {{ (int) $openSupportCount }} }"
+            @support-tickets-updated.window="if ($event.detail && $event.detail.openCount !== undefined) supportBadgeCount = Number($event.detail.openCount)"
             :class="[
                 sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
                 sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
@@ -241,21 +245,17 @@
                                     <svg class="w-4 h-4" :class="isActive('{{ $supportUrl }}') ? '!text-[#9EE2C4]' : ''" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
                                     </svg>
-                                    @if ($openSupportCount > 0)
-                                        <span x-show="sidebarCollapsed" class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white"></span>
-                                    @endif
+                                    <span x-cloak x-show="sidebarCollapsed && supportBadgeCount > 0" class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white"></span>
                                 </span>
                                 <span x-show="!sidebarCollapsed" class="truncate whitespace-nowrap">Company Support</span>
                             </span>
 
-                            @if ($openSupportCount > 0)
-                                <span
-                                    x-show="!sidebarCollapsed"
-                                    class="px-1.5 py-0.5 min-w-[20px] text-center rounded-full font-mono text-[10px] font-extrabold bg-amber-500 text-stone-950 shadow-2xs shrink-0"
-                                >
-                                    {{ $openSupportCount }}
-                                </span>
-                            @endif
+                            <span
+                                x-cloak
+                                x-show="!sidebarCollapsed && supportBadgeCount > 0"
+                                x-text="supportBadgeCount"
+                                class="px-1.5 py-0.5 min-w-[20px] text-center rounded-full font-mono text-[10px] font-extrabold bg-amber-500 text-stone-950 shadow-2xs shrink-0"
+                            ></span>
                         </a>
                     </div>
 
@@ -408,7 +408,6 @@
                 'label' => 'Support',
                 'url' => $supportUrl,
                 'active' => request()->routeIs('support.*'),
-                'badge' => $openSupportCount ?? 0,
             ],
         ];
     @endphp
@@ -421,6 +420,7 @@
                 'href' => $i['url'],
                 'active' => $i['active'],
             ])->values()),
+            supportBadgeCount: {{ (int) $openSupportCount }},
             activeIndex: 0,
             hoverIndex: 0,
             pillX: 4,
@@ -545,6 +545,7 @@
                 }
             }
         }"
+        @support-tickets-updated.window="if ($event.detail && $event.detail.openCount !== undefined) { supportBadgeCount = Number($event.detail.openCount); $nextTick(() => snapTo(activeIndex, false)); }"
         aria-label="Navigasi Utama"
         class="lg:hidden fixed bottom-4 inset-x-4 z-50 flex justify-center pointer-events-none"
     >
@@ -578,10 +579,13 @@
                 >
                     <span>{{ $item['label'] }}</span>
 
-                    @if (!empty($item['badge']) && $item['badge'] > 0)
-                        <span class="px-1.5 py-0.2 rounded-full bg-[#C49A52] text-[#13201B] text-[9px] font-black leading-tight">
-                            {{ $item['badge'] }}
-                        </span>
+                    @if ($item['key'] === 'support')
+                        <span
+                            x-cloak
+                            x-show="supportBadgeCount > 0"
+                            x-text="supportBadgeCount"
+                            class="px-1.5 py-0.2 rounded-full bg-[#C49A52] text-[#13201B] text-[9px] font-black leading-tight"
+                        ></span>
                     @endif
                 </a>
             @endforeach
