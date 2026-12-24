@@ -2,6 +2,9 @@
 
 use App\Models\WorkOrder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -9,6 +12,10 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
 {
     public function with(): array
     {
+        $user = Auth::user();
+        $isAdmin = ($user?->role ?? null) === 'admin'
+            || ($user && method_exists($user, 'isAdmin') && $user->isAdmin());
+
         // Mapping status biar konsisten sama halaman Work Orders
         $statusGroups = [
             'pending' => ['pending', 'menunggu', 'draft'],
@@ -19,7 +26,7 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
 
         $baseQuery = fn () => WorkOrder::visibleTo();
 
-        // Hitung per grup
+        // Hitung per grup Work Order
         $pendingCount = $baseQuery()->whereIn('status', $statusGroups['pending'])->count();
         $progressCount = $baseQuery()->whereIn('status', $statusGroups['in_progress'])->count();
         $doneCount = $baseQuery()->whereIn('status', $statusGroups['completed'])->count();
@@ -34,8 +41,33 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
         // Total data buat persentase bar chart
         $totalNotes = max(1, $baseQuery()->count());
 
+        // Ringkasan Company Support (mengikuti hak akses admin vs non-admin)
+        $hasSupportTable = Schema::hasTable('support_tickets');
+        $supportBase = fn () => DB::table('support_tickets')
+            ->when(! $isAdmin, fn ($q) => $q->where('support_tickets.user_id', Auth::id()));
+
+        $supportStats = [
+            'total' => $hasSupportTable ? $supportBase()->count() : 0,
+            'open' => $hasSupportTable ? $supportBase()->where('status', 'open')->count() : 0,
+            'in_progress' => $hasSupportTable ? $supportBase()->where('status', 'in_progress')->count() : 0,
+            'resolved' => $hasSupportTable ? $supportBase()->where('status', 'resolved')->count() : 0,
+            'closed' => $hasSupportTable ? $supportBase()->where('status', 'closed')->count() : 0,
+        ];
+
+        $recentSupportTickets = $hasSupportTable
+            ? $supportBase()
+                ->leftJoin('users', 'support_tickets.user_id', '=', 'users.id')
+                ->select('support_tickets.*', 'users.name as requester_name')
+                ->orderByDesc('support_tickets.created_at')
+                ->take(5)
+                ->get()
+            : collect();
+
+        $supportUrl = Route::has('support.index') ? route('support.index') : url('/support');
+
         return [
-            'user' => Auth::user(),
+            'user' => $user,
+            'isAdmin' => $isAdmin,
             'activeNotes' => $activeCount,
             'unassignedNotes' => $unassignedCount,
             'inProgressNotes' => $progressCount,
@@ -51,6 +83,9 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
             ],
             'totalForBar' => $totalNotes,
             'recentNotes' => $baseQuery()->with(['peminta', 'pic'])->latest()->take(6)->get(),
+            'supportStats' => $supportStats,
+            'recentSupportTickets' => $recentSupportTickets,
+            'supportUrl' => $supportUrl,
         ];
     }
 };
@@ -235,6 +270,118 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
                 <a href="{{ route('work-orders.index') }}" wire:navigate class="w-full h-9 rounded-xl border border-stone-200 hover:border-[#172620] bg-stone-50/70 hover:bg-white text-xs font-semibold text-stone-800 flex items-center justify-center gap-1.5 transition-all duration-200 hover:-translate-y-0.5">
                     <span>+ Tambah Catatan Kerja</span>
                 </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ringkasan Company Support -->
+    <div class="bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl shadow-2xs overflow-hidden animate-card delay-225">
+        <div class="px-5 sm:px-6 py-4 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-[#172620] text-[#E5C185] flex items-center justify-center shrink-0">
+                    <svg class="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke-width="1.9" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="text-sm sm:text-base font-extrabold text-stone-900">
+                        Ringkasan Company Support
+                    </h2>
+                    <p class="text-[11px] text-stone-500">
+                        {{ $isAdmin ? 'Pantauan tiket bantuan & kendala teknis seluruh tim.' : 'Status laporan kendala & tiket bantuan yang Anda ajukan.' }}
+                    </p>
+                </div>
+            </div>
+
+            <a href="{{ $supportUrl }}" wire:navigate class="h-9 px-3.5 rounded-xl bg-[#172620] hover:bg-[#21362D] text-white text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-95 self-start sm:self-auto shrink-0">
+                <span>Buka Company Support</span>
+                <span class="text-[#E5C185]">&rarr;</span>
+            </a>
+        </div>
+
+        <div class="p-5 sm:p-6 space-y-5">
+            <!-- 5 Mini Kartu Statistik Support -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <a href="{{ $supportUrl }}" wire:navigate class="p-3.5 rounded-xl bg-stone-50/80 hover:bg-stone-100/80 border border-stone-200/80 transition">
+                    <span class="text-[11px] font-semibold text-stone-500 block">Total Tiket</span>
+                    <p class="text-xl font-extrabold text-stone-900 mt-1">{{ $supportStats['total'] }}</p>
+                </a>
+
+                <a href="{{ $supportUrl }}" wire:navigate class="p-3.5 rounded-xl bg-amber-50/60 hover:bg-amber-50 border border-amber-200/80 transition">
+                    <span class="text-[11px] font-semibold text-amber-800 block">Menunggu</span>
+                    <p class="text-xl font-extrabold text-amber-700 mt-1">{{ $supportStats['open'] }}</p>
+                </a>
+
+                <a href="{{ $supportUrl }}" wire:navigate class="p-3.5 rounded-xl bg-sky-50/60 hover:bg-sky-50 border border-sky-200/80 transition">
+                    <span class="text-[11px] font-semibold text-sky-800 block">Diproses</span>
+                    <p class="text-xl font-extrabold text-sky-700 mt-1">{{ $supportStats['in_progress'] }}</p>
+                </a>
+
+                <a href="{{ $supportUrl }}" wire:navigate class="p-3.5 rounded-xl bg-emerald-50/60 hover:bg-emerald-50 border border-emerald-200/80 transition">
+                    <span class="text-[11px] font-semibold text-emerald-800 block">Selesai</span>
+                    <p class="text-xl font-extrabold text-emerald-700 mt-1">{{ $supportStats['resolved'] }}</p>
+                </a>
+
+                <a href="{{ $supportUrl }}" wire:navigate class="p-3.5 rounded-xl bg-red-50/60 hover:bg-red-50 border border-red-200/80 transition col-span-2 sm:col-span-1">
+                    <span class="text-[11px] font-semibold text-red-700 block">Dibatalkan</span>
+                    <p class="text-xl font-extrabold text-red-600 mt-1">{{ $supportStats['closed'] }}</p>
+                </a>
+            </div>
+
+            <!-- Daftar Tiket Support Terbaru -->
+            <div class="rounded-xl border border-stone-200/80 overflow-hidden divide-y divide-stone-100">
+                @forelse ($recentSupportTickets as $st)
+                    @php
+                        $stBadge = match ($st->status) {
+                            'in_progress' => 'bg-sky-50 text-sky-800 border-sky-200',
+                            'resolved' => 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                            'closed' => 'bg-red-50 text-red-700 border-red-200',
+                            default => 'bg-amber-50 text-amber-800 border-amber-200',
+                        };
+                        $stLabel = match ($st->status) {
+                            'in_progress' => 'Diproses',
+                            'resolved' => 'Selesai',
+                            'closed' => 'Dibatalkan',
+                            default => 'Menunggu',
+                        };
+                    @endphp
+                    <a href="{{ $supportUrl }}" wire:navigate class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-stone-50/90 transition group">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-[#9A6F26] border border-amber-200/70 shrink-0">
+                                {{ $st->ticket_code }}
+                            </span>
+                            <div class="min-w-0">
+                                <p class="text-xs sm:text-sm font-bold text-stone-900 truncate group-hover:text-[#172620]">
+                                    {{ $st->subject }}
+                                </p>
+                                <p class="text-[11px] text-stone-500 truncate mt-0.5">
+                                    @if ($isAdmin)
+                                        Pelapor: <strong class="font-semibold text-stone-700">{{ $st->requester_name ?? 'User' }}</strong> &middot;
+                                    @endif
+                                    {{ \Illuminate\Support\Str::limit($st->message, 80) }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0">
+                            @if ($st->priority === 'mendesak')
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                                    Mendesak
+                                </span>
+                            @endif
+                            <span class="text-[11px] font-mono text-stone-400">
+                                {{ \Carbon\Carbon::parse($st->created_at)->timezone('Asia/Jakarta')->format('d M • H:i') }} WIB
+                            </span>
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-semibold border {{ $stBadge }}">
+                                {{ $stLabel }}
+                            </span>
+                        </div>
+                    </a>
+                @empty
+                    <div class="px-4 py-8 text-center text-xs text-stone-500">
+                        Belum ada tiket bantuan. <a href="{{ $supportUrl }}" wire:navigate class="text-[#172620] font-bold underline">Buat tiket bantuan</a>.
+                    </div>
+                @endforelse
             </div>
         </div>
     </div>

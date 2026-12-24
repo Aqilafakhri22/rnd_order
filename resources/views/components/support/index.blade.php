@@ -18,12 +18,14 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     public string $activeStatus = 'all';
     public string $search = '';
 
-    // Form Tiket Baru
+    // Form Tiket Baru / Edit Tiket
+    public ?int $editingTicketId = null;
     public string $category = 'hardware';
     public string $priority = 'normal';
     public string $subject = '';
     public string $message = '';
     public array $attachments = [];
+    public array $existingAttachments = [];
 
     // Modal Detail & Balasan
     public bool $showDetailModal = false;
@@ -54,9 +56,32 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         return $this->isAdmin || (int) $ticket->user_id === (int) Auth::id();
     }
 
+    public function canEditTicket(?object $ticket): bool
+    {
+        if (! $ticket) {
+            return false;
+        }
+
+        if ($this->isAdmin) {
+            return true;
+        }
+
+        // Pelapor bisa mengedit tiket miliknya selama status masih "Menunggu" (open)
+        return (int) $ticket->user_id === (int) Auth::id() && $ticket->status === 'open';
+    }
+
     public function canDeleteTicket(?object $ticket): bool
     {
-        return $ticket !== null && $this->isAdmin;
+        if (! $ticket) {
+            return false;
+        }
+
+        if ($this->isAdmin) {
+            return true;
+        }
+
+        // Pelapor bisa menghapus tiket miliknya selama status masih "Menunggu" (open)
+        return (int) $ticket->user_id === (int) Auth::id() && $ticket->status === 'open';
     }
 
     protected function visibleTicketsQuery()
@@ -74,6 +99,46 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     public function updatedSearch(): void
     {
         $this->resetPage();
+    }
+
+    public function startCreateTicket(): void
+    {
+        $this->resetValidation();
+        $this->reset(['editingTicketId', 'subject', 'message', 'attachments', 'existingAttachments']);
+        $this->category = 'hardware';
+        $this->priority = 'normal';
+        $this->dispatch('open-support-form');
+    }
+
+    public function openEditTicket(int $id): void
+    {
+        $ticket = DB::table('support_tickets')->where('id', $id)->first();
+        if (! $this->canEditTicket($ticket)) {
+            abort(403, 'Tiket ini tidak dapat diedit.');
+        }
+
+        $this->resetValidation();
+        $this->reset(['attachments']);
+
+        $this->editingTicketId = (int) $ticket->id;
+        $this->category = (string) ($ticket->category ?: 'hardware');
+        $this->priority = (string) ($ticket->priority ?: 'normal');
+        $this->subject = (string) $ticket->subject;
+        $this->message = (string) $ticket->message;
+        $this->existingAttachments = ! empty($ticket->attachments)
+            ? (json_decode($ticket->attachments, true) ?? [])
+            : [];
+
+        $this->showDetailModal = false;
+        $this->dispatch('open-support-form');
+    }
+
+    public function removeExistingAttachment(int $index): void
+    {
+        if (isset($this->existingAttachments[$index])) {
+            unset($this->existingAttachments[$index]);
+            $this->existingAttachments = array_values($this->existingAttachments);
+        }
     }
 
     public function removeTempAttachment(int $index): void
@@ -143,19 +208,21 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
     public function submitTicket(): void
     {
+        $maxNewFiles = max(0, 3 - count($this->existingAttachments));
+
         $validated = $this->validate([
             'category' => ['required', 'in:hardware,software,jaringan,akses,sistem,operasional,anggaran,lainnya'],
             'priority' => ['required', 'in:rendah,normal,mendesak'],
             'subject' => ['required', 'string', 'min:5', 'max:150'],
             'message' => ['required', 'string', 'min:10', 'max:2000'],
-            'attachments' => ['nullable', 'array', 'max:3'],
+            'attachments' => ['nullable', 'array', "max:{$maxNewFiles}"],
             'attachments.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ], [
             'subject.required' => 'Judul kendala wajib diisi.',
             'subject.min' => 'Judul minimal 5 karakter.',
             'message.required' => 'Deskripsi kendala wajib diisi.',
             'message.min' => 'Jelaskan kendala minimal 10 karakter.',
-            'attachments.max' => 'Maksimal 3 gambar lampiran.',
+            'attachments.max' => 'Total lampiran maksimal 3 gambar.',
             'attachments.*.image' => 'Lampiran harus berupa file gambar.',
             'attachments.*.max' => 'Ukuran maksimal tiap gambar 3 MB.',
         ]);
@@ -165,6 +232,50 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             return;
         }
 
+        // MODE EDIT TIKET
+        if ($this->editingTicketId) {
+            $ticket = DB::table('support_tickets')->where('id', $this->editingTicketId)->first();
+            if (! $this->canEditTicket($ticket)) {
+                abort(403, 'Anda tidak memiliki akses untuk mengedit tiket ini.');
+            }
+
+            $oldFiles = ! empty($ticket->attachments) ? (json_decode($ticket->attachments, true) ?? []) : [];
+            $removedFiles = array_diff($oldFiles, $this->existingAttachments);
+            foreach ($removedFiles as $path) {
+                Storage::disk('public')->delete($path);
+            }
+
+            $mergedFiles = $this->existingAttachments;
+            foreach ($this->attachments as $file) {
+                $mergedFiles[] = $file->store('support-attachments', 'public');
+            }
+
+            $updatePayload = [
+                'category' => $validated['category'],
+                'priority' => $validated['priority'],
+                'subject' => trim($validated['subject']),
+                'message' => trim($validated['message']),
+                'updated_at' => now(),
+            ];
+
+            if (Schema::hasColumn('support_tickets', 'attachments')) {
+                $updatePayload['attachments'] = ! empty($mergedFiles) ? json_encode(array_values($mergedFiles)) : null;
+            }
+
+            DB::table('support_tickets')->where('id', $ticket->id)->update($updatePayload);
+
+            $code = $ticket->ticket_code;
+            $this->reset(['editingTicketId', 'subject', 'message', 'attachments', 'existingAttachments']);
+            $this->category = 'hardware';
+            $this->priority = 'normal';
+
+            $this->dispatch('support-tickets-updated');
+            $this->dispatch('support-form-saved');
+            $this->dispatch('notify', message: "Tiket {$code} diperbarui.");
+            return;
+        }
+
+        // MODE BUAT TIKET BARU
         $storedPaths = [];
         foreach ($this->attachments as $file) {
             $storedPaths[] = $file->store('support-attachments', 'public');
@@ -204,7 +315,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             return $generatedCode;
         });
 
-        $this->reset(['subject', 'message', 'attachments']);
+        $this->reset(['editingTicketId', 'subject', 'message', 'attachments', 'existingAttachments']);
         $this->category = 'hardware';
         $this->priority = 'normal';
 
@@ -317,7 +428,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
     {
         $ticket = DB::table('support_tickets')->where('id', $id)->first();
         if (! $this->canDeleteTicket($ticket)) {
-            abort(403, 'Hanya Administrator yang dapat menghapus tiket ini.');
+            abort(403, 'Tiket ini tidak dapat dihapus.');
         }
 
         $this->deletingTicketId = (int) $ticket->id;
@@ -334,7 +445,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
         $ticket = DB::table('support_tickets')->where('id', $this->deletingTicketId)->first();
         if (! $this->canDeleteTicket($ticket)) {
-            abort(403, 'Hanya Administrator yang dapat menghapus tiket ini.');
+            abort(403, 'Tiket ini tidak dapat dihapus.');
         }
 
         // Hapus lampiran utama tiket
@@ -357,6 +468,8 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                     Storage::disk('public')->delete($path);
                 }
             }
+
+            DB::table('support_ticket_replies')->where($fkColumn, $ticket->id)->delete();
         }
 
         $code = $ticket->ticket_code;
@@ -445,6 +558,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         lightboxUrl: null,
         closeForm() { this.formOpen = false; }
     }"
+    @open-support-form.window="formOpen = true"
     @support-form-saved.window="closeForm()"
     @keydown.escape.window="if (lightboxUrl) { lightboxUrl = null; } else if (formOpen) { closeForm(); }"
     class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5"
@@ -465,7 +579,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
             <button
                 type="button"
-                @click="formOpen = true"
+                wire:click="startCreateTicket"
                 class="h-10 px-4 rounded-xl bg-[#9EE2C4] hover:bg-[#b0ebd1] text-[#11241C] text-xs font-extrabold flex items-center gap-2 transition active:scale-95 hover:-translate-y-0.5 shadow-lg shadow-black/20 cursor-pointer self-start sm:self-auto shrink-0"
             >
                 <span>+ Buat Tiket Bantuan</span>
@@ -614,13 +728,28 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                         {{ \Carbon\Carbon::parse($ticket->created_at)->timezone('Asia/Jakarta')->format('d M Y • H:i') }} WIB
                     </span>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5">
+                        @if ($this->canEditTicket($ticket))
+                            <button
+                                type="button"
+                                @click.stop
+                                wire:click.stop="openEditTicket({{ $ticket->id }})"
+                                class="relative z-10 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-200/80 text-[11px] font-bold text-stone-700 transition-all active:scale-95 cursor-pointer"
+                                title="Edit Tiket"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" />
+                                </svg>
+                                <span>Edit</span>
+                            </button>
+                        @endif
+
                         @if ($this->canDeleteTicket($ticket))
                             <button
                                 type="button"
                                 @click.stop
                                 wire:click.stop="confirmDeleteTicket({{ $ticket->id }})"
-                                class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
+                                class="relative z-10 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50/70 hover:bg-red-100 border border-transparent hover:border-red-200 text-[11px] font-bold text-red-600 transition-all active:scale-95 cursor-pointer"
                                 title="Hapus Tiket"
                             >
                                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -655,7 +784,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         <div class="pt-2">{{ $tickets->links() }}</div>
     @endif
 
-    <!-- MODAL BUAT TIKET BANTUAN (Instan dengan Alpine) -->
+    <!-- MODAL BUAT / EDIT TIKET BANTUAN -->
     @teleport('body')
         <div
             x-show="formOpen"
@@ -689,8 +818,12 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                             </svg>
                         </div>
                         <div>
-                            <h3 class="text-base font-extrabold text-stone-900 tracking-tight">Buat Tiket Bantuan</h3>
-                            <p class="text-xs text-stone-500 mt-0.5">Sampaikan kendala teknis atau kebutuhan dukungan kerja.</p>
+                            <h3 class="text-base font-extrabold text-stone-900 tracking-tight">
+                                {{ $editingTicketId ? 'Edit Tiket Bantuan' : 'Buat Tiket Bantuan' }}
+                            </h3>
+                            <p class="text-xs text-stone-500 mt-0.5">
+                                {{ $editingTicketId ? 'Perbarui informasi kendala atau lampiran foto tiket Anda.' : 'Sampaikan kendala teknis atau kebutuhan dukungan kerja.' }}
+                            </p>
                         </div>
                     </div>
 
@@ -722,14 +855,13 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                             @error('category') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                         </div>
 
-                        <!-- Prioritas (Presisi dengan left-1 & Animasi Mulus) -->
+                        <!-- Prioritas -->
                         <div x-data="{ prio: @entangle('priority') }">
                             <label class="block text-xs font-bold text-stone-800 mb-1.5">
                                 Prioritas <span class="text-red-500">*</span>
                             </label>
 
                             <div class="relative grid grid-cols-3 p-1 rounded-2xl bg-stone-100/90 border border-stone-200/80">
-                                <!-- Sliding Active Pill -->
                                 <div
                                     class="absolute top-1 bottom-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-[#172620] shadow-sm transition-transform duration-200 ease-out pointer-events-none"
                                     :class="{
@@ -792,16 +924,25 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                                 <span wire:loading wire:target="attachments" class="text-[11px] font-semibold text-[#9A6F26]">Mengunggah...</span>
                             </div>
 
-                            <label class="flex items-center justify-center gap-2 h-10 px-3 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 hover:bg-stone-100/80 text-xs font-semibold text-stone-600 cursor-pointer transition">
-                                <svg class="w-4 h-4 text-stone-500" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
-                                <span>Pilih gambar (JPG / PNG / WebP)</span>
-                                <input type="file" wire:model="attachments" multiple accept="image/png,image/jpeg,image/webp" class="hidden">
-                            </label>
+                            @if (count($existingAttachments) + count($attachments) < 3)
+                                <label class="flex items-center justify-center gap-2 h-10 px-3 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 hover:bg-stone-100/80 text-xs font-semibold text-stone-600 cursor-pointer transition">
+                                    <svg class="w-4 h-4 text-stone-500" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
+                                    <span>Pilih gambar (JPG / PNG / WebP)</span>
+                                    <input type="file" wire:model="attachments" multiple accept="image/png,image/jpeg,image/webp" class="hidden">
+                                </label>
+                            @endif
                             @error('attachments') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
                             @error('attachments.*') <p class="text-[11px] text-red-600 mt-1 font-medium">{{ $message }}</p> @enderror
 
-                            @if (! empty($attachments))
+                            @if (! empty($existingAttachments) || ! empty($attachments))
                                 <div class="grid grid-cols-3 gap-2 mt-2">
+                                    @foreach ($existingAttachments as $eIdx => $ePath)
+                                        <div wire:key="exist-att-{{ $eIdx }}" class="relative group rounded-xl overflow-hidden border border-stone-200 aspect-video bg-stone-100">
+                                            <img src="{{ asset('storage/' . $ePath) }}" alt="Lampiran lama" class="w-full h-full object-cover">
+                                            <button type="button" wire:click="removeExistingAttachment({{ $eIdx }})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/80 text-white text-[10px] flex items-center justify-center hover:bg-red-600 cursor-pointer">&times;</button>
+                                        </div>
+                                    @endforeach
+
                                     @foreach ($attachments as $idx => $img)
                                         <div wire:key="temp-att-{{ $idx }}" class="relative group rounded-xl overflow-hidden border border-stone-200 aspect-video bg-stone-100">
                                             <img src="{{ $img->temporaryUrl() }}" alt="Preview" class="w-full h-full object-cover">
@@ -819,8 +960,8 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                             Batal
                         </button>
                         <button type="submit" wire:loading.attr="disabled" wire:target="submitTicket,attachments" class="h-10 px-5 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-95 text-white text-xs font-bold shadow-sm transition cursor-pointer disabled:opacity-60">
-                            <span wire:loading.remove wire:target="submitTicket">Kirim Tiket Bantuan</span>
-                            <span wire:loading wire:target="submitTicket">Mengirim...</span>
+                            <span wire:loading.remove wire:target="submitTicket">{{ $editingTicketId ? 'Simpan Perubahan' : 'Kirim Tiket Bantuan' }}</span>
+                            <span wire:loading wire:target="submitTicket">Menyimpan...</span>
                         </button>
                     </div>
                 </form>
@@ -870,7 +1011,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                 </div>
 
                 <div class="p-5 sm:p-6 space-y-4 overflow-y-auto">
-                    <!-- Ubah Status: Khusus Administrator (Presisi & Stabil Tanpa Mantul) -->
+                    <!-- Ubah Status: Khusus Administrator -->
                     @if ($this->isAdmin)
                         <div
                             x-data="{
@@ -887,7 +1028,6 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                             <span class="text-xs font-bold text-stone-700 shrink-0">Status Tiket (Admin):</span>
 
                             <div class="relative grid grid-cols-4 p-1 rounded-xl bg-stone-200/70 border border-stone-200 w-full sm:w-[320px]">
-                                <!-- Sliding Active Pill -->
                                 <div
                                     class="absolute top-1 bottom-1 left-1 w-[calc((100%-0.5rem)/4)] rounded-lg bg-[#172620] shadow-sm transition-transform duration-200 ease-out pointer-events-none"
                                     :class="{
@@ -994,7 +1134,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                         @endforelse
                     </div>
 
-                    <!-- Form Balas + Upload Screenshot (Terkunci jika Selesai / Dibatalkan untuk non-admin) -->
+                    <!-- Form Balas + Upload Screenshot -->
                     @if (! in_array($detail->status, ['resolved', 'closed'], true) || $this->isAdmin)
                         <form wire:submit="sendReply" class="space-y-2 pt-1">
                             @if (in_array($detail->status, ['resolved', 'closed'], true) && $this->isAdmin)
@@ -1044,17 +1184,27 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                     @endif
                 </div>
 
-                <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between shrink-0">
-                    @if ($this->canDeleteTicket($detail))
-                        <button type="button" wire:click="confirmDeleteTicket({{ $detail->id }})" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-red-50/80 hover:bg-red-100 border border-red-200/60 hover:border-red-200 text-xs font-bold text-red-600 active:scale-95 transition cursor-pointer">
-                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                            </svg>
-                            <span>Hapus Tiket</span>
-                        </button>
-                    @else
-                        <span></span>
-                    @endif
+                <div class="px-5 sm:px-6 py-3.5 bg-stone-50/90 border-t border-stone-200/80 flex items-center justify-between gap-2 shrink-0">
+                    <div class="flex items-center gap-2">
+                        @if ($this->canEditTicket($detail))
+                            <button type="button" wire:click="openEditTicket({{ $detail->id }})" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-xs font-bold text-stone-800 active:scale-95 transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" />
+                                </svg>
+                                <span>Edit Tiket</span>
+                            </button>
+                        @endif
+
+                        @if ($this->canDeleteTicket($detail))
+                            <button type="button" wire:click="confirmDeleteTicket({{ $detail->id }})" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-red-50/80 hover:bg-red-100 border border-red-200/60 hover:border-red-200 text-xs font-bold text-red-600 active:scale-95 transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                </svg>
+                                <span>Hapus Tiket</span>
+                            </button>
+                        @endif
+                    </div>
+
                     <button type="button" @click="closeModal()" class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700 active:scale-95 transition cursor-pointer">Tutup</button>
                 </div>
             </div>
