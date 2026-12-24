@@ -45,9 +45,24 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             || ($user && method_exists($user, 'isAdmin') && $user->isAdmin());
     }
 
+    public function canViewTicket(?object $ticket): bool
+    {
+        if (! $ticket) {
+            return false;
+        }
+
+        return $this->isAdmin || (int) $ticket->user_id === (int) Auth::id();
+    }
+
     public function canDeleteTicket(?object $ticket): bool
     {
         return $ticket !== null && $this->isAdmin;
+    }
+
+    protected function visibleTicketsQuery()
+    {
+        return DB::table('support_tickets')
+            ->when(! $this->isAdmin, fn ($q) => $q->where('support_tickets.user_id', Auth::id()));
     }
 
     public function setStatus(string $status): void
@@ -200,6 +215,11 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
 
     public function openDetail(int $id): void
     {
+        $ticket = DB::table('support_tickets')->where('id', $id)->first();
+        if (! $this->canViewTicket($ticket)) {
+            abort(403, 'Anda tidak memiliki akses untuk melihat tiket ini.');
+        }
+
         $this->resetValidation(['replyMessage', 'replyAttachments']);
         $this->reset(['replyMessage', 'replyAttachments']);
         $this->selectedTicketId = $id;
@@ -213,8 +233,8 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         }
 
         $ticket = DB::table('support_tickets')->where('id', $this->selectedTicketId)->first();
-        if (! $ticket) {
-            return;
+        if (! $this->canViewTicket($ticket)) {
+            abort(403, 'Anda tidak memiliki akses untuk membalas tiket ini.');
         }
 
         if (in_array($ticket->status, ['resolved', 'closed'], true) && ! $this->isAdmin) {
@@ -353,7 +373,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
         $hasRepliesTable = Schema::hasTable('support_ticket_replies');
 
         $tickets = $hasTicketsTable
-            ? DB::table('support_tickets')
+            ? $this->visibleTicketsQuery()
                 ->leftJoin('users', 'support_tickets.user_id', '=', 'users.id')
                 ->select('support_tickets.*', 'users.name as requester_name')
                 ->when($this->activeStatus !== 'all', fn ($q) => $q->where('support_tickets.status', $this->activeStatus))
@@ -362,7 +382,7 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
                         $sub->where('support_tickets.ticket_code', 'like', "%{$this->search}%")
                             ->orWhere('support_tickets.subject', 'like', "%{$this->search}%")
                             ->orWhere('support_tickets.message', 'like', "%{$this->search}%")
-                            ->orWhere('users.name', 'like', "%{$this->search}%");
+                            ->when($this->isAdmin, fn ($u) => $u->orWhere('users.name', 'like', "%{$this->search}%"));
                     });
                 })
                 ->orderByDesc('support_tickets.created_at')
@@ -370,15 +390,15 @@ new #[Title('Company Support — E-ONE 1Souvenir')] class extends Component
             : collect();
 
         $stats = [
-            'total' => $hasTicketsTable ? DB::table('support_tickets')->count() : 0,
-            'open' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'open')->count() : 0,
-            'in_progress' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'in_progress')->count() : 0,
-            'resolved' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'resolved')->count() : 0,
-            'closed' => $hasTicketsTable ? DB::table('support_tickets')->where('status', 'closed')->count() : 0,
+            'total' => $hasTicketsTable ? $this->visibleTicketsQuery()->count() : 0,
+            'open' => $hasTicketsTable ? $this->visibleTicketsQuery()->where('status', 'open')->count() : 0,
+            'in_progress' => $hasTicketsTable ? $this->visibleTicketsQuery()->where('status', 'in_progress')->count() : 0,
+            'resolved' => $hasTicketsTable ? $this->visibleTicketsQuery()->where('status', 'resolved')->count() : 0,
+            'closed' => $hasTicketsTable ? $this->visibleTicketsQuery()->where('status', 'closed')->count() : 0,
         ];
 
         $detail = ($hasTicketsTable && $this->selectedTicketId)
-            ? DB::table('support_tickets')
+            ? $this->visibleTicketsQuery()
                 ->leftJoin('users', 'support_tickets.user_id', '=', 'users.id')
                 ->select('support_tickets.*', 'users.name as requester_name')
                 ->where('support_tickets.id', $this->selectedTicketId)

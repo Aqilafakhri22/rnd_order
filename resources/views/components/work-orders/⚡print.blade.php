@@ -11,6 +11,8 @@ new #[Title('Cetak SPK — E-ONE 1Souvenir')] class extends Component
 
     public function mount(WorkOrder $workOrder): void
     {
+        abort_unless($workOrder->isAccessibleBy(), 403, 'Anda tidak memiliki akses untuk mencetak tiket ini.');
+
         $this->workOrder = $workOrder->load(['user', 'attachments']);
     }
 };

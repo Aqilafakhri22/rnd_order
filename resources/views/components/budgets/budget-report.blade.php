@@ -48,7 +48,8 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
         $startMonth = $now->copy()->subMonths($months - 1)->startOfMonth();
         $endMonth = $now->copy()->endOfMonth();
 
-        $budgets = Budget::with(['peminta', 'workOrder', 'items'])
+        $budgets = Budget::visibleTo()
+            ->with(['peminta', 'workOrder', 'items'])
             ->whereBetween('created_at', [$startMonth->copy()->utc(), $endMonth->copy()->utc()])
             ->get();
 
@@ -95,7 +96,8 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
         $startMonth = $target->copy()->startOfMonth();
         $endMonth = $target->copy()->endOfMonth();
 
-        $budgets = Budget::with(['peminta', 'workOrder', 'items'])
+        $budgets = Budget::visibleTo()
+            ->with(['peminta', 'workOrder', 'items'])
             ->whereBetween('created_at', [$startMonth->copy()->utc(), $endMonth->copy()->utc()])
             ->get();
 
@@ -254,7 +256,8 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
             $periodSlug = $months . '_bulan_terakhir';
         }
 
-        $budgets = Budget::with(['peminta', 'workOrder', 'items'])
+        $budgets = Budget::visibleTo()
+            ->with(['peminta', 'workOrder', 'items'])
             ->whereBetween('created_at', [$start->copy()->utc(), $end->copy()->utc()])
             ->orderBy('created_at')
             ->get();
@@ -319,7 +322,7 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
         $tz = 'Asia/Jakarta';
         $now = now($tz)->startOfMonth();
 
-        $earliestRaw = Budget::min('created_at');
+        $earliestRaw = Budget::visibleTo()->min('created_at');
         $earliestMonth = $earliestRaw
             ? Carbon::parse($earliestRaw)->timezone($tz)->startOfMonth()
             : $now->copy()->subMonths(11);

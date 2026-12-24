@@ -51,6 +51,10 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
     public function mount(WorkOrder $workOrder): void
     {
+        if (! $workOrder->isAccessibleBy()) {
+            abort(403, 'Anda tidak memiliki akses ke catatan pekerjaan ini.');
+        }
+
         $this->workOrder = $workOrder->load([
             'peminta',
             'pic',

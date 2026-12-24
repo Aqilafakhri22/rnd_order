@@ -17,35 +17,40 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
             'cancelled' => ['cancelled', 'batal', 'dibatalkan'],
         ];
 
+        $baseQuery = fn () => WorkOrder::visibleTo();
+
         // Hitung per grup
-        $pendingCount = WorkOrder::whereIn('status', $statusGroups['pending'])->count();
-        $progressCount = WorkOrder::whereIn('status', $statusGroups['in_progress'])->count();
-        $doneCount = WorkOrder::whereIn('status', $statusGroups['completed'])->count();
-        $cancelledCount = WorkOrder::whereIn('status', $statusGroups['cancelled'])->count();
-        
+        $pendingCount = $baseQuery()->whereIn('status', $statusGroups['pending'])->count();
+        $progressCount = $baseQuery()->whereIn('status', $statusGroups['in_progress'])->count();
+        $doneCount = $baseQuery()->whereIn('status', $statusGroups['completed'])->count();
+        $cancelledCount = $baseQuery()->whereIn('status', $statusGroups['cancelled'])->count();
+        $unassignedCount = $baseQuery()->whereIn('status', $statusGroups['pending'])->whereNull('pic_id')->count();
+
         // Total aktif = yang belum selesai/batal
-        $activeCount = WorkOrder::whereNotIn('status', array_merge($statusGroups['completed'], $statusGroups['cancelled']))->count();
+        $activeCount = $baseQuery()
+            ->whereNotIn('status', array_merge($statusGroups['completed'], $statusGroups['cancelled']))
+            ->count();
 
         // Total data buat persentase bar chart
-        $totalNotes = max(1, WorkOrder::count());
+        $totalNotes = max(1, $baseQuery()->count());
 
         return [
             'user' => Auth::user(),
             'activeNotes' => $activeCount,
-            'unassignedNotes' => WorkOrder::whereIn('status', $statusGroups['pending'])->whereNull('pic_id')->count(),
+            'unassignedNotes' => $unassignedCount,
             'inProgressNotes' => $progressCount,
             'completedCount' => $doneCount,
             'cancelledCount' => $cancelledCount,
             'totalActive' => $activeCount,
             'pipeline' => [
-                ['label' => 'Belum Diambil', 'count' => WorkOrder::whereIn('status', $statusGroups['pending'])->whereNull('pic_id')->count(), 'color' => 'bg-stone-400'],
+                ['label' => 'Belum Diambil', 'count' => $unassignedCount, 'color' => 'bg-stone-400'],
                 ['label' => 'Sedang Dikerjakan', 'count' => $progressCount, 'color' => 'bg-[#C89B54]'],
-                ['label' => 'Menunggu Review', 'count' => WorkOrder::where('status', 'approval')->count(), 'color' => 'bg-amber-500'],
+                ['label' => 'Menunggu Review', 'count' => $baseQuery()->where('status', 'approval')->count(), 'color' => 'bg-amber-500'],
                 ['label' => 'Selesai', 'count' => $doneCount, 'color' => 'bg-[#172620]'],
                 ['label' => 'Dibatalkan', 'count' => $cancelledCount, 'color' => 'bg-red-500'],
             ],
             'totalForBar' => $totalNotes,
-            'recentNotes' => WorkOrder::with(['peminta', 'pic'])->latest()->take(6)->get(),
+            'recentNotes' => $baseQuery()->with(['peminta', 'pic'])->latest()->take(6)->get(),
         ];
     }
 };

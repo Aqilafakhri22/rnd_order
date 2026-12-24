@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUserOwnership;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Budget extends Model
 {
+    use HasUserOwnership;
+
     protected $fillable = [
         'code',
         'type',
@@ -42,7 +45,7 @@ class Budget extends Model
 
     public function remaining(): int
     {
-        return max(0, (int) $this->limit_amount - $this->totalUsed());
+        return max(0, (int) $this->limit_amount -$this->totalUsed());
     }
 
     public function receiptsCount(): int

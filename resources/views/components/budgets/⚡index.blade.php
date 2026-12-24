@@ -97,27 +97,17 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         ];
     }
 
-    protected function canManageBudget(Budget $budget): bool
+    protected function isAdminUser(): bool
     {
         $user = Auth::user();
-        if (! $user) {
-            return false;
-        }
 
-        $role = strtolower((string) ($user->role ?? ''));
-        if (in_array($role, ['admin', 'superadmin', 'lead', 'manager', 'kadiv'], true)) {
-            return true;
-        }
+        return ($user?->role ?? null) === 'admin'
+            || ($user && method_exists($user, 'isAdmin') && $user->isAdmin());
+    }
 
-        if ((int) $budget->user_id === (int) $user->id) {
-            return true;
-        }
-
-        if (isset($user->karyawan_id) && (int) $budget->peminta_id === (int) $user->karyawan_id) {
-            return true;
-        }
-
-        return false;
+    protected function canManageBudget(Budget $budget): bool
+    {
+        return $budget->isAccessibleBy();
     }
 
     protected function resolveDateRange(): ?array
@@ -152,7 +142,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     {
         $dateRange = $this->resolveDateRange();
 
-        return Budget::query()
+        return Budget::visibleTo()
             ->when($applyTabAndOverBudget && $this->activeTab !== 'all', function (Builder $q) {
                 $q->where('type', $this->activeTab);
             })
@@ -361,7 +351,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     public function openEditModal(int $id): void
     {
-        $budget = Budget::with('items')->findOrFail($id);
+        $budget = Budget::visibleTo()->with('items')->findOrFail($id);
 
         if (! $this->canManageBudget($budget)) {
             $this->dispatch('notify', message: 'Akses ditolak: Anda tidak berhak mengubah catatan ini.');
@@ -470,8 +460,16 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'itemReceipts.*.max' => 'Ukuran file nota maksimal 5 MB.',
         ]);
 
+        if ($this->work_order_id) {
+            $linkedWo = WorkOrder::visibleTo()->find($this->work_order_id);
+            if (! $linkedWo) {
+                $this->addError('work_order_id', 'Tugas R&D yang dipilih tidak valid.');
+                return;
+            }
+        }
+
         if ($this->editingId) {
-            $existingBudget = Budget::with(['items', 'workOrder'])->findOrFail($this->editingId);
+            $existingBudget = Budget::visibleTo()->with(['items', 'workOrder'])->findOrFail($this->editingId);
 
             if (! $this->canManageBudget($existingBudget)) {
                 $this->dispatch('notify', message: 'Akses ditolak: Anda tidak berhak mengubah catatan ini.');
@@ -639,7 +637,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             'editItemExistingReceipt', 'removeEditItemReceipt', 'editItemReceipt',
         ]);
         $this->detailItemResetKey++;
-        $this->selectedBudget = Budget::with(['peminta', 'workOrder', 'items'])->findOrFail($id);
+        $this->selectedBudget = Budget::visibleTo()->with(['peminta', 'workOrder', 'items'])->findOrFail($id);
         $this->showDetailModal = true;
     }
 
@@ -876,7 +874,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
     public function confirmDelete(int $id): void
     {
-        $budget = Budget::findOrFail($id);
+        $budget = Budget::visibleTo()->findOrFail($id);
 
         if (! $this->canManageBudget($budget)) {
             $this->dispatch('notify', message: 'Akses ditolak: Anda tidak berhak menghapus catatan ini.');
@@ -896,7 +894,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             return;
         }
 
-        $budget = Budget::with(['workOrder', 'items'])->find($this->deletingId);
+        $budget = Budget::visibleTo()->with(['workOrder', 'items'])->find($this->deletingId);
         if (! $budget) {
             $this->reset(['showDeleteModal', 'deletingId', 'deletingCode', 'deletingTitle']);
             return;
@@ -939,13 +937,15 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public function with(): array
     {
         $dateRange = $this->resolveDateRange();
+        $isAdmin = $this->isAdminUser();
+        $userId = Auth::id();
 
         $budgets = $this->buildFilteredBudgetQuery(true)
             ->with(['peminta', 'workOrder', 'items'])
             ->latest()
             ->paginate(9);
 
-        $summaryBase = fn () => Budget::query()
+        $summaryBase = fn () => Budget::visibleTo()
             ->when($dateRange, fn (Builder $q) => $q->whereBetween('budgets.created_at', $dateRange))
             ->when($this->filterPemintaId, fn (Builder $q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
             ->when($this->filterWorkOrderId, fn (Builder $q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId));
@@ -957,6 +957,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $totalUsedAnggaran = (int) DB::table('budget_items')
             ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
             ->where('budgets.type', 'anggaran')
+            ->when(! $isAdmin, fn ($q) => $q->where('budgets.user_id', $userId))
             ->when($dateRange, fn ($q) => $q->whereBetween('budgets.created_at', $dateRange))
             ->when($this->filterPemintaId, fn ($q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
             ->when($this->filterWorkOrderId, fn ($q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId))
@@ -965,6 +966,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
         $totalDirectPurchase = (int) DB::table('budget_items')
             ->join('budgets', 'budget_items.budget_id', '=', 'budgets.id')
             ->where('budgets.type', 'pembelian_langsung')
+            ->when(! $isAdmin, fn ($q) => $q->where('budgets.user_id', $userId))
             ->when($dateRange, fn ($q) => $q->whereBetween('budgets.created_at', $dateRange))
             ->when($this->filterPemintaId, fn ($q) => $q->where('budgets.peminta_id', $this->filterPemintaId))
             ->when($this->filterWorkOrderId, fn ($q) => $q->where('budgets.work_order_id', $this->filterWorkOrderId))
@@ -985,7 +987,8 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
             ])
             ->values();
 
-        $workOrderOptions = WorkOrder::latest()
+        $workOrderOptions = WorkOrder::visibleTo()
+            ->latest()
             ->take(100)
             ->get()
             ->map(fn ($wo) => [

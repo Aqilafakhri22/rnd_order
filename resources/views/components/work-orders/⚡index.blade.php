@@ -136,7 +136,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
     public function confirmDelete(int $id): void
     {
-        $wo = WorkOrder::findOrFail($id);
+        $wo = WorkOrder::visibleTo()->findOrFail($id);
 
         if (! $this->canManage($wo)) {
             abort(403, 'Anda hanya dapat menghapus pekerjaan yang Anda buat sendiri.');
@@ -154,7 +154,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             return;
         }
 
-        $wo = WorkOrder::findOrFail($this->deletingId);
+        $wo = WorkOrder::visibleTo()->findOrFail($this->deletingId);
 
         if (! $this->canManage($wo)) {
             abort(403, 'Anda tidak memiliki izin menghapus pekerjaan ini.');
@@ -169,7 +169,8 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
 
     public function with(): array
     {
-        $workOrders = WorkOrder::with(['peminta', 'pic'])
+        $workOrders = WorkOrder::visibleTo()
+            ->with(['peminta', 'pic'])
             ->when($this->statusFilter !== 'all', function ($q) {
                 if ($this->statusFilter === 'prototyping') {
                     return $q->whereIn('status', ['prototyping', 'approval', 'production', 'qc']);
@@ -189,7 +190,7 @@ new #[Title('Pekerjaan R&D — E-ONE 1Souvenir')] class extends Component
             ->latest()
             ->paginate(9);
 
-        $counts = WorkOrder::selectRaw("
+        $counts = WorkOrder::visibleTo()->selectRaw("
             COUNT(*) as total,
             SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as pending,
             SUM(CASE WHEN status IN ('prototyping', 'approval', 'production', 'qc') THEN 1 ELSE 0 END) as progress,
