@@ -17,13 +17,14 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
     public WorkOrder $workOrder;
 
     // Upload Gambar / Lampiran
-    #[Validate('required|image|max:4096')]
+    #[Validate('required|image|mimes:jpg,jpeg,png,webp|max:4096')]
     public $designFile;
 
     #[Validate('nullable|string|max:150')]
     public string $caption = '';
 
     // Update Status & Catatan Progres
+    #[Validate('required|in:draft,prototyping,approval,completed,cancelled')]
     public string $newStatus = '';
 
     #[Validate('nullable|string|max:500')]
@@ -50,7 +51,14 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
     public function mount(WorkOrder $workOrder): void
     {
-        $this->workOrder = $workOrder->load(['peminta', 'pic', 'user', 'attachments.user', 'logs.user']);
+        $this->workOrder = $workOrder->load([
+            'peminta',
+            'pic',
+            'user',
+            'attachments' => fn ($q) => $q->with('user')->latest(),
+            'logs' => fn ($q) => $q->with('user')->latest(),
+        ]);
+
         $this->newStatus = $workOrder->status;
     }
 
@@ -64,10 +72,11 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         $this->validateOnly('caption');
 
         $path = $this->designFile->store('designs', 'public');
+        $originalName = $this->designFile->getClientOriginalName();
 
         $this->workOrder->attachments()->create([
             'user_id' => Auth::id(),
-            'file_name' => $this->designFile->getClientOriginalName(),
+            'file_name' => $originalName,
             'file_path' => $path,
             'caption' => $this->caption ?: null,
         ]);
@@ -75,11 +84,11 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         $this->workOrder->logs()->create([
             'user_id' => Auth::id(),
             'action' => 'Mengunggah lampiran / referensi',
-            'note' => $this->caption ?: $this->designFile->getClientOriginalName(),
+            'note' => $this->caption ?: $originalName,
         ]);
 
         $this->reset(['designFile', 'caption']);
-        $this->workOrder->load(['attachments.user', 'logs.user']);
+        $this->refreshRelations();
         session()->flash('success', 'Lampiran berhasil diunggah.');
     }
 
@@ -90,11 +99,19 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         }
 
         $attachment = $this->workOrder->attachments()->findOrFail($id);
+        $label = $attachment->caption ?: $attachment->file_name;
+
         Storage::disk('public')->delete($attachment->file_path);
         $attachment->delete();
 
-        $this->workOrder->load('attachments.user');
-        session()->flash('success', 'Lampiran dihapus.');
+        $this->workOrder->logs()->create([
+            'user_id' => Auth::id(),
+            'action' => 'Menghapus lampiran / referensi',
+            'note' => $label,
+        ]);
+
+        $this->refreshRelations();
+        session()->flash('success', 'Lampiran berhasil dihapus.');
     }
 
     public function updateProgress(): void
@@ -103,6 +120,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             abort(403, 'Anda tidak memiliki izin mengubah status atau progres pekerjaan ini.');
         }
 
+        $this->validateOnly('newStatus');
         $this->validateOnly('logNote');
 
         $oldLabel = $this->workOrder->statusLabel();
@@ -128,8 +146,18 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         ]);
 
         $this->reset('logNote');
-        $this->workOrder->load(['peminta', 'pic', 'logs.user']);
+        $this->refreshRelations();
         session()->flash('success', 'Progres catatan berhasil diperbarui.');
+    }
+
+    protected function refreshRelations(): void
+    {
+        $this->workOrder->load([
+            'peminta',
+            'pic',
+            'attachments' => fn ($q) => $q->with('user')->latest(),
+            'logs' => fn ($q) => $q->with('user')->latest(),
+        ]);
     }
 
     public function with(): array
@@ -168,7 +196,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 };
 ?>
 
-<div class="p-6 sm:p-8 lg:p-10 max-w-6xl mx-auto space-y-6">
+<div class="p-4 sm:p-8 lg:p-10 max-w-6xl mx-auto space-y-6">
     <!-- Breadcrumb & Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-6 animate-card">
         <div>
@@ -192,7 +220,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
-                <h1 class="text-2xl font-bold tracking-tight text-stone-900">
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">
                     {{ $workOrder->product_name }}
                 </h1>
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border {{ $workOrder->statusBadgeClass() }}">
@@ -248,7 +276,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <!-- Kolom Kiri (7 Kolom) -->
         <div class="lg:col-span-7 space-y-6">
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-75 card-hover">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs animate-card delay-75 card-hover">
                 <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
                     Detail Catatan Pekerjaan
                 </h2>
@@ -288,21 +316,22 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             </div>
 
             <!-- Kartu Lampiran Gambar -->
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-5 shadow-2xs animate-card delay-150">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs animate-card delay-150">
                 <div>
                     <h2 class="text-sm font-semibold text-stone-900">Lampiran &amp; Referensi</h2>
-                    <p class="text-xs text-stone-500">Unggah gambar pendukung atau catatan visual (JPG/PNG, maks 4MB)</p>
+                    <p class="text-xs text-stone-500">Unggah gambar pendukung atau catatan visual (JPG, PNG, WEBP, maks 4MB)</p>
                 </div>
 
                 @if ($this->canManage)
                     <form wire:submit="uploadDesign" class="bg-stone-50 border border-stone-200/80 rounded-xl p-4 space-y-3">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <input type="file" wire:model="designFile" accept="image/*" class="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#172620] file:text-white hover:file:bg-[#21362D] cursor-pointer">
+                                <input type="file" wire:model="designFile" accept="image/jpeg,image/png,image/webp" class="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#172620] file:text-white hover:file:bg-[#21362D] cursor-pointer">
                                 @error('designFile') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                             </div>
                             <div>
                                 <input type="text" wire:model="caption" placeholder="Keterangan gambar (opsional)" class="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white text-xs outline-none focus:border-[#172620] transition">
+                                @error('caption') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                             </div>
                         </div>
                         <div class="flex items-center justify-between">
@@ -318,9 +347,10 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                 @if ($workOrder->attachments->isNotEmpty())
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                         @foreach ($workOrder->attachments as $file)
+                            @php $fileUrl = Storage::disk('public')->url($file->file_path); @endphp
                             <div wire:key="attachment-{{ $file->id }}" class="group border border-stone-200 rounded-xl overflow-hidden bg-stone-50 card-hover">
-                                <a href="{{ Storage::url($file->file_path) }}" target="_blank" class="block aspect-video bg-stone-200 overflow-hidden">
-                                    <img src="{{ Storage::url($file->file_path) }}" alt="{{ $file->file_name }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                <a href="{{ $fileUrl }}" target="_blank" rel="noopener noreferrer" class="block aspect-video bg-stone-200 overflow-hidden">
+                                    <img src="{{ $fileUrl }}" alt="{{ $file->file_name }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
                                 </a>
                                 <div class="p-3 flex items-start justify-between gap-2">
                                     <div class="min-w-0">
@@ -347,7 +377,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         <!-- Kolom Kanan (5 Kolom): Update Progres, Anggaran Terkait & Log Riwayat -->
         <div class="lg:col-span-5 space-y-6">
             <!-- Kartu Update Status & Catatan -->
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-150">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs animate-card delay-150">
                 <h2 class="text-sm font-semibold text-stone-900">Perbarui Status &amp; Catatan</h2>
 
                 @if ($this->canManage)
@@ -361,11 +391,13 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                                 <option value="completed">Selesai</option>
                                 <option value="cancelled">Dibatalkan</option>
                             </select>
+                            @error('newStatus') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
 
                         <div>
                             <label class="block text-xs font-semibold text-stone-700 mb-1">Catatan Progres</label>
                             <textarea wire:model="logNote" rows="3" placeholder="Tulis perkembangan terbaru atau catatan hasil..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition"></textarea>
+                            @error('logNote') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
 
                         <button type="submit" wire:loading.attr="disabled" wire:target="updateProgress" class="w-full h-10 rounded-xl bg-[#172620] hover:bg-[#21362D] active:scale-[0.98] text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60">
@@ -382,7 +414,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
             <!-- Info Anggaran & Belanja Terkait + Ringkasan Total Biaya R&D -->
             @if (Route::has('budgets.index'))
-                <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-225">
+                <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs animate-card delay-225">
                     <div class="flex items-center justify-between">
                         <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
                             Anggaran &amp; Belanja Terkait
@@ -463,7 +495,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                                         <div class="min-w-0">
                                             <div class="flex items-center gap-1.5">
                                                 <span class="font-mono text-[10px] font-bold text-[#9A6F26]">{{ $b->code }}</span>
-                                                <span class="px-1.5 py-0.2 rounded text-[9px] font-bold {{ $b->type === 'anggaran' ? 'bg-[#172620]/10 text-[#172620]' : 'bg-[#C89B54]/20 text-[#8A611C]' }}">
+                                                <span class="px-1.5 py-0.5 rounded text-[9px] font-bold {{ $b->type === 'anggaran' ? 'bg-[#172620]/10 text-[#172620]' : 'bg-[#C89B54]/20 text-[#8A611C]' }}">
                                                     {{ $b->type === 'anggaran' ? 'Anggaran' : 'Langsung' }}
                                                 </span>
                                             </div>
@@ -490,7 +522,20 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                                                 @endphp
                                                 <div wire:key="related-budget-item-{{ $item->id }}" class="flex items-center justify-between gap-2 text-[11px] text-stone-600">
                                                     <div class="min-w-0">
-                                                        <span class="truncate block">&bull; {{ $item->item_name }}</span>
+                                                        <div class="flex items-center gap-1.5 min-w-0">
+                                                            <span class="text-stone-700 truncate">&bull; {{ $item->item_name }}</span>
+                                                            @if ($item->receipt_path)
+                                                                <a
+                                                                    href="{{ Storage::disk('public')->url($item->receipt_path) }}"
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold text-emerald-800 shrink-0 transition"
+                                                                    title="Lihat bukti nota"
+                                                                >
+                                                                    🧾 Nota
+                                                                </a>
+                                                            @endif
+                                                        </div>
                                                         <span class="font-mono text-[10px] text-stone-400">
                                                             Dipakai: {{ $itemTime }} WIB
                                                         </span>
@@ -514,7 +559,7 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             @endif
 
             <!-- Timeline Riwayat -->
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-6 space-y-4 shadow-2xs animate-card delay-300">
+            <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs animate-card delay-300">
                 <h2 class="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
                     Riwayat Aktivitas ({{ $workOrder->logs->count() }})
                 </h2>

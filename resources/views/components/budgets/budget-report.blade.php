@@ -2,6 +2,7 @@
 
 use App\Models\Budget;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -276,6 +277,7 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
                 'Total Realisasi (Rp)',
                 'Selisih Pagu (Rp)',
                 'Rincian Item',
+                'Link Nota',
             ], ';');
 
             foreach ($budgets as $b) {
@@ -284,6 +286,10 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
                 $selisih = $b->type === 'anggaran' ? ($pagu - $spent) : 0;
                 $itemsSummary = $b->items
                     ->map(fn ($it) => ($it->item_name ?? 'Item') . ' (Rp ' . number_format((int) $it->amount, 0, ',', '.') . ')')
+                    ->implode(' | ');
+                $receiptLinks = $b->items
+                    ->map(fn ($item) => $item?->receipt_path ? Storage::disk('public')->url($item->receipt_path) : '')
+                    ->filter()
                     ->implode(' | ');
 
                 fputcsv($out, [
@@ -298,6 +304,7 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
                     $spent,
                     $selisih,
                     $itemsSummary ?: '-',
+                    $receiptLinks,
                 ], ';');
             }
 
@@ -552,7 +559,7 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
                     </div>
 
                     <div class="grid grid-cols-2 sm:flex items-center gap-2">
-                        <!-- Custom Dropdown Bulan Lintas Tahun (Warna Konsisten Sejak Awal) -->
+                        <!-- Custom Dropdown Bulan Lintas Tahun -->
                         <div class="relative min-w-0 sm:w-44" @click.outside="monthDropdownOpen = false">
                             <button
                                 type="button"
@@ -668,7 +675,7 @@ new #[Title('Laporan Keuangan R&D — E-ONE 1Souvenir')] class extends Component
                             @endforeach
                         </div>
 
-                        <!-- Custom Dropdown Bulan & Tahun (Langsung Berwarna Gelap & Mint Sejak Refresh) -->
+                        <!-- Custom Dropdown Bulan & Tahun -->
                         <div class="relative flex-1 sm:w-44 min-w-0" @click.outside="monthDropdownOpen = false">
                             <button
                                 type="button"

@@ -277,7 +277,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
 
         return response()->streamDownload(function () use ($records) {
             $handle = fopen('php://output', 'w');
-            fwrite($handle, "\xEF\xBB\xBF");
+            fwrite($handle, "\xEF\xBB\xBFsep=;\n");
 
             fputcsv($handle, [
                 'Kode',
@@ -404,9 +404,22 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public function removeItemRow(int $index): void
     {
         if (count($this->items) > 1) {
-            unset($this->items[$index], $this->itemReceipts[$index]);
+            $reindexedReceipts = [];
+            $newIdx = 0;
+
+            foreach ($this->items as $oldIdx => $_row) {
+                if ((int) $oldIdx === $index) {
+                    continue;
+                }
+                if (isset($this->itemReceipts[$oldIdx])) {
+                    $reindexedReceipts[$newIdx] = $this->itemReceipts[$oldIdx];
+                }
+                $newIdx++;
+            }
+
+            unset($this->items[$index]);
             $this->items = array_values($this->items);
-            $this->itemReceipts = array_values($this->itemReceipts);
+            $this->itemReceipts = $reindexedReceipts;
         }
     }
 
@@ -834,6 +847,11 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
     public function confirmDeleteItem(int $itemId): void
     {
         if (! $this->selectedBudget) {
+            return;
+        }
+
+        if (! $this->canManageBudget($this->selectedBudget)) {
+            $this->dispatch('notify', message: 'Akses ditolak: Anda tidak berhak menghapus item pada catatan ini.');
             return;
         }
 
@@ -1744,7 +1762,7 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                     type="text"
                                     inputmode="numeric"
                                     autocomplete="off"
-                                    x-init="$el.value = format($wire.limit_amount)"
+                                    x-init="$el.value = format($wire.limit_amount); $watch('$wire.limit_amount', val => { const f = format(val); if ($el.value !== f) $el.value = f; })"
                                     @input="$el.value = format($el.value); $wire.limit_amount = $el.value.replace(/\D/g, '')"
                                     placeholder="1.000.000"
                                     {{ $type === 'pembelian_langsung' ? 'disabled' : '' }}
@@ -1859,12 +1877,12 @@ new #[Title('Anggaran & Belanja R&D — E-ONE 1Souvenir')] class extends Compone
                                     @error("items.{$index}.amount") <p class="text-[10px] text-red-600 pl-7">{{ $message }}</p> @enderror
 
                                     <!-- Upload / Preview Nota per Item -->
-                                    <div class="pl-0 sm:pl-7 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                    <div wire:key="receipt-box-{{ $row['_uid'] ?? $index }}" class="pl-0 sm:pl-7 flex flex-wrap items-center justify-between gap-2 pt-0.5">
                                         <div class="flex items-center gap-2 text-[11px]">
                                             <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200/80 text-stone-700 font-semibold cursor-pointer transition">
                                                 <svg class="w-3.5 h-3.5 text-stone-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" /></svg>
                                                 <span>{{ ! empty($itemReceipts[$index]) || ! empty($row['receipt_path']) ? 'Ganti Nota' : 'Lampirkan Nota (JPG/PNG/PDF)' }}</span>
-                                                <input type="file" wire:model="itemReceipts.{{ $index }}" accept=".jpg,.jpeg,.png,.webp,.pdf" class="hidden">
+                                                <input type="file" wire:key="receipt-file-{{ $row['_uid'] ?? $index }}" wire:model="itemReceipts.{{ $index }}" accept=".jpg,.jpeg,.png,.webp,.pdf" class="hidden">
                                             </label>
 
                                             <span wire:loading wire:target="itemReceipts.{{ $index }}" class="text-[10px] text-amber-700 font-semibold">Mengunggah...</span>

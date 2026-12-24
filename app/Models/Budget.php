@@ -44,4 +44,9 @@ class Budget extends Model
     {
         return max(0, (int) $this->limit_amount - $this->totalUsed());
     }
+
+    public function receiptsCount(): int
+    {
+        return $this->items->whereNotNull('receipt_path')->count();
+    }
 }
