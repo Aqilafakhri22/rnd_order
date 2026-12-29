@@ -183,8 +183,51 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         $rawQty = (int) ($this->workOrder->quantity ?? $this->workOrder->qty ?? 0);
         $estimasiHppUnit = $rawQty > 0 ? (int) round($totalBiayaRnd / $rawQty) : null;
 
+        $galleryItems = $this->workOrder->attachments->map(fn ($file) => [
+            'id' => $file->id,
+            'url' => Storage::disk('public')->url($file->file_path),
+            'title' => $file->caption ?: $file->file_name,
+            'uploader' => $file->user?->name ?? 'Tim',
+            'time' => $file->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB',
+        ])->values()->all();
+
+        $latestLog = $this->workOrder->logs->first();
+        $pemintaText = $this->workOrder->peminta
+            ? "{$this->workOrder->peminta->name} ({$this->workOrder->peminta->inisial})"
+            : ($this->workOrder->client_name ?: '-');
+        $picText = $this->workOrder->pic
+            ? "{$this->workOrder->pic->name} ({$this->workOrder->pic->inisial})"
+            : 'Belum ditentukan';
+
+        $waLines = [
+            "*UPDATE R&D — E-ONE 1SOUVENIR*",
+            "Kode: *{$this->workOrder->ticket_code}*",
+            "Produk: *{$this->workOrder->product_name}*",
+            "Status: *{$this->workOrder->statusLabel()}*",
+            "Peminta: {$pemintaText}",
+            "PIC: {$picText}",
+        ];
+
+        if ($totalBiayaRnd > 0) {
+            $biayaFmt = number_format($totalBiayaRnd, 0, ',', '.');
+            $waLines[] = "Total Biaya R&D: *Rp {$biayaFmt}*";
+            if ($estimasiHppUnit !== null) {
+                $hppFmt = number_format($estimasiHppUnit, 0, ',', '.');
+                $waLines[] = "Est. HPP/Unit: ~Rp {$hppFmt}/pcs";
+            }
+        }
+
+        if ($latestLog) {
+            $logTime = $latestLog->created_at?->timezone('Asia/Jakarta')->format('d/m H:i');
+            $waLines[] = "\nProgres Terakhir ({$logTime}):\n_{$latestLog->action}_" . ($latestLog->note ? " — {$latestLog->note}" : '');
+        }
+
+        $waLines[] = "\nLink Detail: " . url()->current();
+
         return [
             'relatedBudgets' => $relatedBudgets,
+            'galleryItems' => $galleryItems,
+            'waReportText' => implode("\n", $waLines),
             'budgetSummary' => [
                 'totalPagu' => $totalPagu,
                 'totalAnggaran' => $totalAnggaran,
@@ -200,7 +243,27 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 };
 ?>
 
-<div class="p-4 sm:p-8 lg:p-10 max-w-6xl mx-auto space-y-6">
+<div
+    x-data="{
+        copied: false,
+        reportText: @js($waReportText),
+        async copyReport() {
+            try {
+                await navigator.clipboard.writeText(this.reportText);
+            } catch (e) {
+                const ta = document.createElement('textarea');
+                ta.value = this.reportText;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            this.copied = true;
+            setTimeout(() => this.copied = false, 2600);
+        }
+    }"
+    class="p-4 sm:p-8 lg:p-10 max-w-6xl mx-auto space-y-6"
+>
     <!-- Breadcrumb & Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-6 animate-card">
         <div>
@@ -239,13 +302,38 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
             </p>
         </div>
 
-        <a
-            href="{{ route('work-orders.index') }}"
-            wire:navigate
-            class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 hover:-translate-y-0.5 text-stone-800 text-xs font-semibold inline-flex items-center gap-2 transition-all duration-200 self-start sm:self-auto shadow-2xs"
-        >
-            <span>Lihat Semua Catatan</span>
-        </a>
+        <div class="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <!-- Tombol Salin Laporan WA 1-Klik -->
+            <button
+                type="button"
+                @click="copyReport()"
+                :class="copied ? 'bg-[#172620] text-[#9EE2C4] border-[#172620]' : 'bg-white hover:bg-stone-50 text-stone-800 border-stone-300'"
+                class="h-10 px-4 rounded-xl border hover:-translate-y-0.5 text-xs font-semibold inline-flex items-center gap-2 transition-all duration-200 shadow-2xs cursor-pointer"
+                title="Salin ringkasan progres & biaya ke format WhatsApp"
+            >
+                <template x-if="!copied">
+                    <span class="inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75" />
+                        </svg>
+                        <span>Salin Laporan</span>
+                    </span>
+                </template>
+                <template x-if="copied">
+                    <span class="inline-flex items-center gap-1.5 font-bold">
+                        <span>&#10003; Tersalin untuk WA</span>
+                    </span>
+                </template>
+            </button>
+
+            <a
+                href="{{ route('work-orders.index') }}"
+                wire:navigate
+                class="h-10 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 hover:-translate-y-0.5 text-stone-800 text-xs font-semibold inline-flex items-center gap-2 transition-all duration-200 shadow-2xs"
+            >
+                <span>Semua Catatan</span>
+            </a>
+        </div>
     </div>
 
     <!-- Banner Notifikasi -->
@@ -319,11 +407,52 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                 </div>
             </div>
 
-            <!-- Kartu Lampiran Gambar -->
-            <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs animate-card delay-150">
+            <!-- Kartu Lampiran Gambar + Design Inspector & Custom Confirm Modal -->
+            <div
+                x-data="{
+                    items: @js($galleryItems),
+                    open: false,
+                    activeIndex: 0,
+                    zoomed: false,
+                    confirmDeleteOpen: false,
+                    deleteTargetId: null,
+                    deleteTargetTitle: '',
+                    askDelete(id, title) {
+                        this.deleteTargetId = id;
+                        this.deleteTargetTitle = title;
+                        this.confirmDeleteOpen = true;
+                    },
+                    confirmDelete() {
+                        if (this.deleteTargetId) {
+                            $wire.deleteAttachment(this.deleteTargetId);
+                        }
+                        this.confirmDeleteOpen = false;
+                        this.deleteTargetId = null;
+                    },
+                    openViewer(idx) {
+                        this.activeIndex = idx;
+                        this.zoomed = false;
+                        this.open = true;
+                    },
+                    next() {
+                        if (!this.items.length) return;
+                        this.zoomed = false;
+                        this.activeIndex = (this.activeIndex + 1) % this.items.length;
+                    },
+                    prev() {
+                        if (!this.items.length) return;
+                        this.zoomed = false;
+                        this.activeIndex = (this.activeIndex - 1 + this.items.length) % this.items.length;
+                    }
+                }"
+                @keydown.escape.window="open = false; confirmDeleteOpen = false"
+                @keydown.arrow-right.window="if (open) next()"
+                @keydown.arrow-left.window="if (open) prev()"
+                class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs animate-card delay-150"
+            >
                 <div>
                     <h2 class="text-sm font-semibold text-stone-900">Lampiran &amp; Referensi</h2>
-                    <p class="text-xs text-stone-500">Unggah gambar pendukung atau catatan visual (JPG, PNG, WEBP, maks 4MB)</p>
+                    <p class="text-xs text-stone-500">Klik gambar untuk melihat detail (JPG, PNG, WEBP, maks 4MB)</p>
                 </div>
 
                 @if ($this->canManage)
@@ -350,19 +479,30 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
                 @if ($workOrder->attachments->isNotEmpty())
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                        @foreach ($workOrder->attachments as $file)
+                        @foreach ($workOrder->attachments as $idx => $file)
                             @php $fileUrl = Storage::disk('public')->url($file->file_path); @endphp
                             <div wire:key="attachment-{{ $file->id }}" class="group border border-stone-200 rounded-xl overflow-hidden bg-stone-50 card-hover">
-                                <a href="{{ $fileUrl }}" target="_blank" rel="noopener noreferrer" class="block aspect-video bg-stone-200 overflow-hidden">
+                                <button
+                                    type="button"
+                                    @click="openViewer({{ $idx }})"
+                                    class="relative block w-full aspect-video bg-stone-200 overflow-hidden cursor-zoom-in text-left"
+                                >
                                     <img src="{{ $fileUrl }}" alt="{{ $file->file_name }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
-                                </a>
+                                    <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-white opacity-0 group-hover:opacity-100 transition">
+                                        Perbesar
+                                    </span>
+                                </button>
                                 <div class="p-3 flex items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <p class="text-xs font-semibold text-stone-800 truncate">{{ $file->caption ?: $file->file_name }}</p>
                                         <p class="text-[11px] text-stone-400 mt-0.5">{{ $file->user?->name ?? 'Tim' }} &middot; {{ $file->created_at?->timezone('Asia/Jakarta')->diffForHumans() }}</p>
                                     </div>
                                     @if ($this->canManage)
-                                        <button type="button" wire:click="deleteAttachment({{ $file->id }})" wire:confirm="Hapus gambar ini?" class="text-xs text-red-600 hover:underline shrink-0 cursor-pointer">
+                                        <button
+                                            type="button"
+                                            @click="askDelete({{ $file->id }}, @js($file->caption ?: $file->file_name))"
+                                            class="text-xs font-medium text-red-600 hover:text-red-700 hover:underline shrink-0 cursor-pointer"
+                                        >
                                             Hapus
                                         </button>
                                     @endif
@@ -375,6 +515,148 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                         Belum ada lampiran gambar yang diunggah.
                     </p>
                 @endif
+
+                <!-- MODAL DESIGN INSPECTOR (FULLSCREEN) -->
+                <template x-teleport="body">
+                    <div
+                        x-show="open"
+                        x-cloak
+                        x-transition.opacity.duration.200ms
+                        class="fixed inset-0 z-[999] bg-stone-950/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 text-white"
+                    >
+                        <!-- Top Bar Inspector -->
+                        <div class="max-w-6xl mx-auto w-full flex flex-wrap items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px] text-[#9EE2C4]" x-text="`${activeIndex + 1} / ${items.length}`"></span>
+                                    <h3 class="text-sm font-bold truncate" x-text="items[activeIndex]?.title"></h3>
+                                </div>
+                                <p class="text-[11px] text-stone-400 mt-0.5" x-text="`Diunggah oleh ${items[activeIndex]?.uploader} • ${items[activeIndex]?.time}`"></p>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    @click="zoomed = !zoomed"
+                                    class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition cursor-pointer"
+                                    x-text="zoomed ? 'Reset Zoom' : 'Zoom 1.75x'"
+                                ></button>
+
+                                <a
+                                    :href="items[activeIndex]?.url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition"
+                                >
+                                    Buka Asli ↗
+                                </a>
+
+                                <button
+                                    type="button"
+                                    @click="open = false"
+                                    class="px-3 py-1.5 rounded-lg bg-red-500/25 hover:bg-red-500/40 text-red-200 text-xs font-bold transition cursor-pointer"
+                                >
+                                    Tutup (Esc)
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Center Canvas Area -->
+                        <div class="relative flex-1 my-4 flex items-center justify-center overflow-hidden select-none">
+                            <template x-if="items[activeIndex]">
+                                <div class="relative max-w-5xl max-h-[75vh] flex items-center justify-center">
+                                    <img
+                                        :src="items[activeIndex].url"
+                                        :alt="items[activeIndex].title"
+                                        @click="zoomed = !zoomed"
+                                        :class="zoomed ? 'scale-175 cursor-zoom-out' : 'scale-100 cursor-zoom-in'"
+                                        class="max-h-[75vh] max-w-full rounded-xl object-contain shadow-2xl transition-transform duration-300"
+                                    >
+                                </div>
+                            </template>
+
+                            <!-- Navigasi Prev / Next -->
+                            <template x-if="items.length > 1">
+                                <div>
+                                    <button
+                                        type="button"
+                                        @click="prev()"
+                                        class="absolute left-2 sm:left-6 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white font-bold flex items-center justify-center transition cursor-pointer"
+                                    >&larr;</button>
+                                    <button
+                                        type="button"
+                                        @click="next()"
+                                        class="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white font-bold flex items-center justify-center transition cursor-pointer"
+                                    >&rarr;</button>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Thumbnail Strip -->
+                        <div class="max-w-4xl mx-auto flex items-center justify-center gap-2 overflow-x-auto py-1">
+                            <template x-for="(thumb, tIdx) in items" :key="thumb.id">
+                                <button
+                                    type="button"
+                                    @click="activeIndex = tIdx; zoomed = false"
+                                    :class="activeIndex === tIdx ? 'ring-2 ring-[#9EE2C4] opacity-100' : 'opacity-45 hover:opacity-80'"
+                                    class="w-14 h-10 rounded-lg overflow-hidden shrink-0 transition cursor-pointer"
+                                >
+                                    <img :src="thumb.url" class="w-full h-full object-cover">
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- MODAL KONFIRMASI HAPUS LAMPIRAN -->
+                <template x-teleport="body">
+                    <div
+                        x-show="confirmDeleteOpen"
+                        x-cloak
+                        x-transition.opacity.duration.200ms
+                        class="fixed inset-0 z-[999] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <div
+                            @click.outside="confirmDeleteOpen = false"
+                            x-transition:enter="transition ease-out duration-200"
+                            x-transition:enter-start="opacity-0 scale-95 translate-y-2"
+                            x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                            class="w-full max-w-sm rounded-2xl bg-white border border-stone-200 shadow-2xl overflow-hidden"
+                        >
+                            <div class="p-5 sm:p-6 space-y-3">
+                                <div class="w-10 h-10 rounded-xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center">
+                                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                    </svg>
+                                </div>
+
+                                <div>
+                                    <h3 class="text-base font-bold text-stone-900">Hapus Lampiran?</h3>
+                                    <p class="text-xs text-stone-500 mt-1 leading-relaxed">
+                                        File <strong class="text-stone-800 break-all" x-text="deleteTargetTitle"></strong> akan dihapus permanen dari catatan pekerjaan ini.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="px-5 py-3.5 bg-stone-50 border-t border-stone-200/80 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    @click="confirmDeleteOpen = false"
+                                    class="h-9 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 text-xs font-semibold transition cursor-pointer"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="confirmDelete()"
+                                    class="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-semibold transition cursor-pointer shadow-2xs"
+                                >
+                                    Ya, Hapus
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
             </div>
         </div>
 
@@ -382,7 +664,12 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
         <div class="lg:col-span-5 space-y-6">
             <!-- Kartu Update Status & Catatan -->
             <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs animate-card delay-150">
-                <h2 class="text-sm font-semibold text-stone-900">Perbarui Status &amp; Catatan</h2>
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-semibold text-stone-900">Perbarui Status &amp; Catatan</h2>
+                    @if ($this->canManage)
+                        <span class="text-[10px] font-mono text-stone-400">Ctrl + Enter untuk simpan</span>
+                    @endif
+                </div>
 
                 @if ($this->canManage)
                     <form wire:submit="updateProgress" class="space-y-3">
@@ -400,7 +687,14 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
 
                         <div>
                             <label class="block text-xs font-semibold text-stone-700 mb-1">Catatan Progres</label>
-                            <textarea wire:model="logNote" rows="3" placeholder="Tulis perkembangan terbaru atau catatan hasil..." class="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition"></textarea>
+                            <textarea
+                                wire:model="logNote"
+                                @keydown.ctrl.enter="$wire.updateProgress()"
+                                @keydown.meta.enter="$wire.updateProgress()"
+                                rows="3"
+                                placeholder="Tulis perkembangan terbaru atau catatan hasil..."
+                                class="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm outline-none focus:border-[#172620] transition"
+                            ></textarea>
                             @error('logNote') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
 
@@ -429,7 +723,6 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                     </div>
 
                     @if ($relatedBudgets->isNotEmpty())
-                        <!-- Ringkasan Total Biaya R&D Produk -->
                         <div class="rounded-xl bg-[#172620] text-white p-3.5 space-y-3 relative overflow-hidden">
                             <div class="absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-[#C89B54]/20 blur-xl pointer-events-none"></div>
                             <div class="relative z-10 flex items-start justify-between gap-2">
@@ -485,7 +778,6 @@ new #[Title('Detail Catatan — E-ONE 1Souvenir')] class extends Component
                             @endif
                         </div>
 
-                        <!-- Daftar Rincian Pengajuan & Belanja -->
                         <div class="space-y-2.5">
                             @foreach ($relatedBudgets as $b)
                                 @php

@@ -763,5 +763,7 @@
             </button>
         </div>
     </div>
+@auth
 </body>
+@endauth
 </html>
