@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Karyawan;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -19,7 +21,7 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
         // Mapping status biar konsisten sama halaman Work Orders
         $statusGroups = [
             'pending' => ['pending', 'menunggu', 'draft'],
-            'in_progress' => ['in_progress', 'progress', 'dikerjakan', 'prototyping'],
+            'in_progress' => ['in_progress', 'progress', 'dikerjakan', 'prototyping', 'production', 'qc'],
             'completed' => ['completed', 'selesai', 'done'],
             'cancelled' => ['cancelled', 'batal', 'dibatalkan'],
         ];
@@ -40,6 +42,55 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
 
         // Total data buat persentase bar chart
         $totalNotes = max(1, $baseQuery()->count());
+
+        // Peta Beban Kerja PIC (Karyawan)
+        $activeOrdersByPic = $baseQuery()
+            ->whereNotNull('pic_id')
+            ->whereNotIn('status', array_merge($statusGroups['completed'], $statusGroups['cancelled']))
+            ->get(['id', 'pic_id', 'status'])
+            ->groupBy('pic_id');
+
+        $completedByPic = $baseQuery()
+            ->whereNotNull('pic_id')
+            ->whereIn('status', $statusGroups['completed'])
+            ->selectRaw('pic_id, COUNT(*) as total')
+            ->groupBy('pic_id')
+            ->pluck('total', 'pic_id');
+
+        $workloadMatrix = Karyawan::orderBy('name')
+            ->get(['id', 'inisial', 'name'])
+            ->map(function ($k) use ($activeOrdersByPic, $completedByPic, $statusGroups) {
+                $tasks = $activeOrdersByPic->get($k->id, collect());
+                $draft = $tasks->whereIn('status', $statusGroups['pending'])->count();
+                $inProgress = $tasks->whereIn('status', $statusGroups['in_progress'])->count();
+                $review = $tasks->where('status', 'approval')->count();
+                $activeTotal = $tasks->count();
+
+                return [
+                    'id' => $k->id,
+                    'name' => $k->name,
+                    'inisial' => $k->inisial,
+                    'draft' => $draft,
+                    'in_progress' => $inProgress,
+                    'review' => $review,
+                    'active_total' => $activeTotal,
+                    'completed_total' => (int) ($completedByPic[$k->id] ?? 0),
+                ];
+            })
+            ->sortByDesc('active_total')
+            ->values();
+
+        $maxActiveLoad = max(1, (int) $workloadMatrix->max('active_total'));
+
+        // Log Aktivitas Terbaru Tim R&D
+        $visibleIds = $baseQuery()->pluck('id');
+        $recentLogs = class_exists(WorkOrderLog::class)
+            ? WorkOrderLog::with(['user', 'workOrder'])
+                ->whereIn('work_order_id', $visibleIds)
+                ->latest()
+                ->take(5)
+                ->get()
+            : collect();
 
         // Ringkasan Company Support (mengikuti hak akses admin vs non-admin)
         $hasSupportTable = Schema::hasTable('support_tickets');
@@ -75,7 +126,7 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
             'cancelledCount' => $cancelledCount,
             'totalActive' => $activeCount,
             'pipeline' => [
-                ['label' => 'Belum Diambil', 'count' => $unassignedCount, 'color' => 'bg-stone-400'],
+                ['label' => 'Belum Diambil', 'count' => $pendingCount, 'color' => 'bg-stone-400'],
                 ['label' => 'Sedang Dikerjakan', 'count' => $progressCount, 'color' => 'bg-[#C89B54]'],
                 ['label' => 'Menunggu Review', 'count' => $baseQuery()->where('status', 'approval')->count(), 'color' => 'bg-amber-500'],
                 ['label' => 'Selesai', 'count' => $doneCount, 'color' => 'bg-[#172620]'],
@@ -83,6 +134,9 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
             ],
             'totalForBar' => $totalNotes,
             'recentNotes' => $baseQuery()->with(['peminta', 'pic'])->latest()->take(6)->get(),
+            'workloadMatrix' => $workloadMatrix,
+            'maxActiveLoad' => $maxActiveLoad,
+            'recentLogs' => $recentLogs,
             'supportStats' => $supportStats,
             'recentSupportTickets' => $recentSupportTickets,
             'supportUrl' => $supportUrl,
@@ -123,7 +177,7 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
             </div>
         </a>
 
-        <a href="{{ route('work-orders.index') }}" wire:navigate class="animate-card delay-75 card-hover bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between">
+        <a href="{{ route('work-orders.index', ['onlyAttention' => 1]) }}" wire:navigate class="animate-card delay-75 card-hover bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 flex items-start justify-between">
             <div>
                 <span class="text-xs font-semibold text-stone-500 block">Belum Diambil</span>
                 <p class="text-3xl font-extrabold tracking-tight text-stone-900 mt-2.5">{{ $unassignedNotes }}</p>
@@ -174,7 +228,7 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
         </a>
     </div>
 
-    <!-- Grid 2 Kolom -->
+    <!-- Grid 2 Kolom: Catatan Terbaru & Status Catatan -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Kiri: Daftar Catatan Terbaru -->
         <div class="lg:col-span-8 bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl overflow-hidden shadow-2xs animate-card delay-150">
@@ -188,9 +242,10 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
             <div class="divide-y divide-stone-100">
                 @forelse ($recentNotes as $note)
                     @php
-                        $isProgress = in_array($note->status, ['in_progress', 'progress', 'dikerjakan', 'prototyping']);
+                        $isProgress = in_array($note->status, ['in_progress', 'progress', 'dikerjakan', 'prototyping', 'production', 'qc']);
                         $isDone = in_array($note->status, ['completed', 'selesai', 'done']);
                         $isCancelled = in_array($note->status, ['cancelled', 'batal', 'dibatalkan']);
+                        $isReview = $note->status === 'approval';
 
                         if ($isCancelled) {
                             $badgeStyle = 'bg-red-50 text-red-800 border-red-200';
@@ -198,6 +253,9 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
                         } elseif ($isDone) {
                             $badgeStyle = 'bg-emerald-50 text-emerald-800 border-emerald-200';
                             $statusLabel = 'Selesai';
+                        } elseif ($isReview) {
+                            $badgeStyle = 'bg-purple-50 text-purple-800 border-purple-200';
+                            $statusLabel = 'Review';
                         } elseif ($isProgress) {
                             $badgeStyle = 'bg-sky-50 text-sky-800 border-sky-200';
                             $statusLabel = 'Dikerjakan';
@@ -271,6 +329,127 @@ new #[Title('Ringkasan — E-ONE 1Souvenir')] class extends Component
                     <span>+ Tambah Catatan Kerja</span>
                 </a>
             </div>
+        </div>
+    </div>
+
+    <!-- Peta Beban Kerja PIC & Log Aktivitas Terbaru Tim R&D -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-card delay-225">
+        <!-- Peta Beban Kerja PIC (7 Kolom) -->
+        <div class="lg:col-span-7 bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-3.5">
+                <div>
+                    <h2 class="text-sm font-extrabold text-stone-900">Peta Beban Kerja PIC (Karyawan)</h2>
+                    <p class="text-[11px] text-stone-500 mt-0.5">
+                        Distribusi proyek aktif yang sedang dipegang masing-masing personel saat ini.
+                    </p>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg bg-stone-100 font-mono text-[11px] font-bold text-stone-700 self-start sm:self-auto">
+                    {{ $workloadMatrix->count() }} Personel
+                </span>
+            </div>
+
+            @if ($workloadMatrix->isNotEmpty())
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+                    @foreach ($workloadMatrix as $person)
+                        @php
+                            $active = $person['active_total'];
+                            $barPercent = round(($active / $maxActiveLoad) * 100);
+
+                            if ($active >= 4) {
+                                $loadBadge = ['label' => 'Padat', 'class' => 'bg-red-50 text-red-700 border-red-200', 'bar' => 'bg-red-500'];
+                            } elseif ($active >= 2) {
+                                $loadBadge = ['label' => 'Aktif', 'class' => 'bg-sky-50 text-sky-800 border-sky-200', 'bar' => 'bg-[#172620]'];
+                            } elseif ($active === 1) {
+                                $loadBadge = ['label' => 'Ringan', 'class' => 'bg-emerald-50 text-emerald-800 border-emerald-200', 'bar' => 'bg-emerald-600'];
+                            } else {
+                                $loadBadge = ['label' => 'Tersedia', 'class' => 'bg-stone-100 text-stone-500 border-stone-200', 'bar' => 'bg-stone-300'];
+                            }
+                        @endphp
+
+                        <a
+                            href="{{ route('work-orders.index', ['search' => $person['inisial'] ?: $person['name']]) }}"
+                            wire:navigate
+                            class="block p-3 rounded-xl border border-stone-200/80 hover:border-[#172620]/40 bg-stone-50/50 hover:bg-white transition group"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="w-7 h-7 rounded-lg bg-[#172620] text-[#E5C185] font-mono text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                                        {{ $person['inisial'] ?: mb_substr($person['name'], 0, 2) }}
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-stone-900 group-hover:text-[#172620] truncate">
+                                            {{ $person['name'] }}
+                                        </p>
+                                        <p class="text-[10px] text-stone-500 truncate">
+                                            @if ($active > 0)
+                                                {{ $person['in_progress'] }} dikerjakan &middot; {{ $person['draft'] }} menunggu
+                                            @else
+                                                Kosong &middot; {{ $person['completed_total'] }} selesai
+                                            @endif
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border {{ $loadBadge['class'] }}">
+                                        {{ $loadBadge['label'] }}
+                                    </span>
+                                    <span class="font-mono text-xs font-extrabold text-stone-900 w-5 text-right">
+                                        {{ $active }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="w-full h-1.5 rounded-full bg-stone-200/80 overflow-hidden mt-2">
+                                <div
+                                    class="h-full rounded-full {{ $loadBadge['bar'] }} transition-all duration-300"
+                                    style="width: {{ $active > 0 ? max(8, $barPercent) : 0 }}%;"
+                                ></div>
+                            </div>
+                        </a>
+                    @endforeach
+                </div>
+            @else
+                <p class="text-xs text-stone-400 text-center py-6">Data karyawan belum tersedia.</p>
+            @endif
+        </div>
+
+        <!-- Log Aktivitas Terbaru Tim R&D (5 Kolom) -->
+        <div class="lg:col-span-5 bg-white backdrop-blur-xs border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
+            <div class="flex items-center justify-between border-b border-stone-100 pb-3.5">
+                <div>
+                    <h2 class="text-sm font-extrabold text-stone-900">Aktivitas Terbaru Tim R&amp;D</h2>
+                    <p class="text-[11px] text-stone-500 mt-0.5">Jejak progres dan perubahan tiket terakhir</p>
+                </div>
+            </div>
+
+            @if ($recentLogs->isNotEmpty())
+                <div class="space-y-3 border-l-2 border-stone-200 ml-2 pl-4">
+                    @foreach ($recentLogs as $log)
+                        <div class="relative">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#C89B54] ring-4 ring-white absolute -left-[21px] top-1"></span>
+                            @if ($log->workOrder)
+                                <a
+                                    href="{{ route('work-orders.show', $log->workOrder) }}"
+                                    wire:navigate
+                                    class="font-mono text-[10px] font-bold text-[#9A6F26] hover:underline block truncate"
+                                >
+                                    {{ $log->workOrder->ticket_code }} &bull; {{ $log->workOrder->product_name }}
+                                </a>
+                            @endif
+                            <p class="text-xs font-semibold text-stone-900 mt-0.5">{{ $log->action }}</p>
+                            @if ($log->note)
+                                <p class="text-[11px] text-stone-600 line-clamp-1 mt-0.5">{{ $log->note }}</p>
+                            @endif
+                            <p class="text-[10px] text-stone-400 mt-0.5">
+                                {{ $log->user?->name ?? 'Tim' }} &middot; {{ $log->created_at?->timezone('Asia/Jakarta')->diffForHumans() }}
+                            </p>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <p class="text-xs text-stone-400 text-center py-6">Belum ada aktivitas tercatat.</p>
+            @endif
         </div>
     </div>
 

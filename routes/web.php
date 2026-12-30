@@ -12,6 +12,7 @@ Route::middleware('auth')->group(function () {
     Route::livewire('/dashboard', 'dashboard')->name('dashboard');
     Route::livewire('/work-orders', 'work-orders.index')->name('work-orders.index');
     Route::livewire('/work-orders/{workOrder}', 'work-orders.show')->name('work-orders.show');
+    Route::livewire('/work-orders/{workOrder}/print', 'work-orders.print')->name('work-orders.print');
     Route::livewire('/budgets', 'budgets.index')->name('budgets.index');
     Route::livewire('/users', 'users.index')->name('users.index');
     Route::livewire('/support', 'support.index')->name('support.index');
